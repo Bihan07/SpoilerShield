@@ -1,6 +1,8 @@
+import os
 import re
 
 from schemas import AnalyzeRequest, AnalyzeResponse, ProtectedShow
+from services import gemini_classifier
 
 MAJOR_KEYWORDS = ("dies", "died", "dead", "kills", "killed", "death", "finale", "twist")
 SAFE_KEYWORDS = ("no spoilers", "trailer", "cast", "release date", "merch", "fan art")
@@ -120,4 +122,41 @@ def classify_with_mock(
         ),
         confidence=0.60,
         source="mock",
+    )
+
+
+def classify_text(
+    request: AnalyzeRequest,
+    protected_shows: list[ProtectedShow],
+) -> AnalyzeResponse:
+    """Route classification to either mock rules or Gemini based on CLASSIFIER_MODE.
+
+    Text that does not match any protected show returns SAFE immediately without
+    calling Gemini to protect API quota and privacy.
+    """
+    target = find_target_show(request, protected_shows)
+    if target is None:
+        return AnalyzeResponse(
+            show=request.show or "Unknown",
+            classification="SAFE",
+            reason="This text does not match any show in your protected list.",
+            confidence=0.90,
+            source="mock",
+        )
+
+    mode = os.getenv("CLASSIFIER_MODE", "gemini").strip().lower()
+    if mode == "mock":
+        return classify_with_mock(request, protected_shows)
+    if mode == "gemini":
+        return gemini_classifier.classify_with_gemini(request, target)
+
+    return AnalyzeResponse(
+        show=target.show,
+        classification="POTENTIAL_SPOILER",
+        reason=(
+            f"Invalid CLASSIFIER_MODE '{mode}' on the backend. "
+            "Kept blurred for manual review."
+        ),
+        confidence=0.0,
+        source="fallback",
     )

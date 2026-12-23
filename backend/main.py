@@ -4,9 +4,9 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from routes import activity, analyze, settings
-
 load_dotenv()
+
+from routes import activity, analyze, settings
 
 DEFAULT_ORIGINS = (
     "http://localhost:3000,"
@@ -24,7 +24,7 @@ allowed_origins = [
 app = FastAPI(
     title="SpoilerShield API",
     description="Backend API for SpoilerShield — Enjoy the story. Not the spoilers.",
-    version="0.4.0",
+    version="0.5.0",
 )
 
 app.add_middleware(
@@ -44,4 +44,4 @@ app.include_router(activity.router)
 @app.get("/health", tags=["Health"])
 def health_check() -> dict[str, str]:
     """Quick health check to confirm the API server is running."""
-    return {"status": "ok", "service": "SpoilerShield API", "version": "0.4.0"}
+    return {"status": "ok", "service": "SpoilerShield API", "version": "0.5.0"}

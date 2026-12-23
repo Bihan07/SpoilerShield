@@ -10,10 +10,11 @@ router = APIRouter(tags=["Analyze"])
 def analyze_text(payload: AnalyzeRequest) -> AnalyzeResponse:
     """Classify text for spoilers based on the user's viewing progress.
 
-    Milestone 4 uses a local mock classifier. Milestone 5 plugs in Gemini.
+    Uses Gemini by default (CLASSIFIER_MODE=gemini), or local mock rules when
+    CLASSIFIER_MODE=mock. Always fails closed to POTENTIAL_SPOILER on errors.
     """
     settings = storage.get_settings()
-    result = classifier.classify_with_mock(payload, settings.protectedShows)
+    result = classifier.classify_text(payload, settings.protectedShows)
 
     storage.record_activity(
         text=payload.text,

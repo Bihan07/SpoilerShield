@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpoilerShield Demo Feed — Fictional Community</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a class="brand" href="#top" aria-label="SpoilerShield Demo Home">
+        <span class="brand__icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </span>
+        <span class="brand__text">
+          <strong>SpoilerShield</strong>
+          <span>Demo Feed</span>
+        </span>
+      </a>
+
+      <div class="search-wrap">
+        <label class="sr-only" for="searchInput">Search fictional posts</label>
+        <svg class="search-wrap__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/>
+          <path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input
+          id="searchInput"
+          type="search"
+          class="search-input"
+          placeholder="Search fictional posts and comments..."
+          autocomplete="off"
+        >
+      </div>
+
+      <div class="demo-pill" role="note">
+        <span class="demo-pill__dot" aria-hidden="true"></span>
+        Fictional Demo &mdash; Not Official Reddit
+      </div>
+    </div>
+  </header>
+
+  <div id="top" class="layout">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar-left" aria-label="Fictional communities">
+      <section class="nav-group">
+        <h2 class="nav-group__heading">Feeds</h2>
+        <button type="button" class="nav-item is-active" data-community="all">
+          <span class="nav-item__badge">H</span>
+          <span>All Communities</span>
+        </button>
+      </section>
+
+      <section class="nav-group">
+        <h2 class="nav-group__heading">Communities</h2>
+        <button type="button" class="nav-item" data-community="r/StrangerThings">
+          <span class="nav-item__badge nav-item__badge--red">S</span>
+          <span>r/StrangerThings</span>
+        </button>
+        <button type="button" class="nav-item" data-community="r/HawkinsLore">
+          <span class="nav-item__badge nav-item__badge--purple">H</span>
+          <span>r/HawkinsLore</span>
+        </button>
+        <button type="button" class="nav-item" data-community="r/TVDiscussions">
+          <span class="nav-item__badge nav-item__badge--blue">T</span>
+          <span>r/TVDiscussions</span>
+        </button>
+        <button type="button" class="nav-item" data-community="r/80sSynthwave">
+          <span class="nav-item__badge nav-item__badge--teal">8</span>
+          <span>r/80sSynthwave</span>
+        </button>
+      </section>
+
+      <p class="sidebar-disclaimer">
+        All usernames, communities, timestamps, and posts on this page are fictional placeholders created locally for testing the SpoilerShield Chrome extension.
+      </p>
+    </aside>
+
+    <!-- Central Feed -->
+    <main class="feed-column">
+      <div class="feed-header">
+        <div>
+          <h1 id="feedTitle" class="feed-header__title">All Communities</h1>
+          <p class="feed-header__subtitle">
+            Enjoy the story. Not the spoilers. &middot; Switch freely between this local demo and real Reddit.
+          </p>
+        </div>
+        <span id="postCountLabel" class="feed-header__count">10 posts</span>
+      </div>
+
+      <div id="feedList" class="feed-list">
+        <!-- Rendered by app.js using <shreddit-post> and <shreddit-comment> light DOM slots -->
+      </div>
+
+      <div class="feed-actions">
+        <button id="loadMoreBtn" type="button" class="action-btn action-btn--primary">
+          Load 3 More Dynamic Posts
+        </button>
+        <button id="addCommentBtn" type="button" class="action-btn">
+          Add Sample Dynamic Comment
+        </button>
+        <p id="dynamicStatus" class="dynamic-status" aria-live="polite"></p>
+      </div>
+
+      <p id="emptyState" class="empty-state" hidden>
+        No fictional posts match your current search or community filter.
+      </p>
+    </main>
+
+    <!-- Right Info Sidebar -->
+    <aside class="sidebar-right" aria-label="Demo environment details">
+      <section class="info-card">
+        <h2 class="info-card__title">About This Demo Feed</h2>
+        <p class="info-card__text">
+          This is a standalone, local, fictional Reddit-style page built to test the
+          <strong>SpoilerShield</strong> Chrome extension. It is <strong>not</strong> an
+          official Reddit site and makes zero external network requests.
+        </p>
+        <ul class="info-list">
+          <li>16 initial items (10 posts &amp; 6 comments)</li>
+          <li>3 extra dynamic posts behind Load More</li>
+          <li>No spoiler detection runs inside this page</li>
+          <li>Extension injects blur &amp; reveal banners live</li>
+        </ul>
+      </section>
+
+      <section class="info-card info-card--context">
+        <h2 class="info-card__title">Demo Viewing Context</h2>
+        <div class="context-row">
+          <span class="context-label">Show</span>
+          <span class="context-value">Stranger Things</span>
+        </div>
+        <div class="context-row">
+          <span class="context-label">Watched through</span>
+          <span class="context-value">Season 3, Episode 5</span>
+        </div>
+        <p class="info-card__hint">
+          Note: The extension currently uses Milestone 3 keyword test rules (Gemini AI integration comes in a later milestone).
+        </p>
+      </section>
+
+      <section class="info-card">
+        <h2 class="info-card__title">Quick Test Checklist</h2>
+        <ol class="checklist">
+          <li>Confirm the SpoilerShield icon badge says <strong>ON</strong>.</li>
+          <li>Watch suspicious posts blur briefly and settle into warning banners.</li>
+          <li>Click <strong>Review</strong> or <strong>Reveal</strong>, then <strong>Hide again</strong>.</li>
+          <li>Toggle <strong>Pause Protection</strong> in the popup to unblur everything.</li>
+          <li>Click <strong>Load 3 More Dynamic Posts</strong> to test live scanning.</li>
+        </ol>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="page-footer">
+    SpoilerShield Local Demo Feed &middot; Fictional test environment only &middot; Not affiliated with Reddit
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

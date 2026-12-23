@@ -2,21 +2,9 @@
   const SCANNED_ATTR = "data-spoilershield-scanned";
   const WRAPPED_ATTR = "data-spoilershield-wrapped";
   const BATCH_SIZE = 20;
-  const TEXT_PREVIEW_LENGTH = 90;
-
-  // Milestone 3 temporary test rules (replaced by the FastAPI + Gemini backend in Milestone 6).
-  const TEST_SHOW_KEYWORDS = [
-    "stranger things",
-    "breaking bad",
-    "game of thrones",
-    "one piece",
-    "the last of us"
-  ];
-  const TEST_SUSPICIOUS_WORDS = ["spoiler", "spoilers", "ending", "finale"];
-  const TEST_MAJOR_WORDS = ["dies", "died", "dead", "kills", "killed", "death", "twist"];
-  const SIMULATED_CHECK_DELAY_MS = 850;
 
   let protectionEnabled = true;
+  let protectedShows = [];
   let observer = null;
   let scanScheduled = false;
   const pendingNodes = new Set();
@@ -27,11 +15,12 @@
     return (text || "").replace(/\s+/g, " ").trim();
   }
 
-  function previewText(text, maxLength = TEXT_PREVIEW_LENGTH) {
-    if (text.length <= maxLength) {
-      return text;
-    }
-    return `${text.slice(0, maxLength)}...`;
+  function escapeRegExp(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function slugify(value) {
+    return (value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   }
 
   function queryOwnElement(container, selectors, ownerSelector) {
@@ -57,6 +46,26 @@
     return { post: "shreddit-post", comment: "shreddit-comment" };
   }
 
+  function getSubredditForElement(el) {
+    if (!el) {
+      return "";
+    }
+    if (isOldReddit()) {
+      return (
+        el.getAttribute("data-subreddit-prefixed") ||
+        (el.getAttribute("data-subreddit")
+          ? `r/${el.getAttribute("data-subreddit")}`
+          : "")
+      );
+    }
+    return (
+      el.getAttribute("subreddit-prefixed-name") ||
+      (el.getAttribute("subreddit-name")
+        ? `r/${el.getAttribute("subreddit-name")}`
+        : "")
+    );
+  }
+
   function extractPostData(el) {
     if (isOldReddit()) {
       const id = el.getAttribute("data-fullname") || "";
@@ -64,7 +73,7 @@
       const bodyEl = queryOwnElement(el, [".expando .md"], ".thing.link");
       const title = cleanText(titleEl?.textContent);
       const body = cleanText(bodyEl?.textContent);
-      const subreddit = el.getAttribute("data-subreddit-prefixed") || "";
+      const subreddit = getSubredditForElement(el);
       return {
         kind: "post",
         id,
@@ -91,11 +100,7 @@
     );
     const title = cleanText(titleEl?.textContent || el.getAttribute("post-title"));
     const body = cleanText(bodyEl?.textContent);
-    const subreddit =
-      el.getAttribute("subreddit-prefixed-name") ||
-      (el.getAttribute("subreddit-name")
-        ? `r/${el.getAttribute("subreddit-name")}`
-        : "");
+    const subreddit = getSubredditForElement(el);
 
     return {
       kind: "post",
@@ -111,6 +116,10 @@
   }
 
   function extractCommentData(el) {
+    const { post } = getSelectors();
+    const parentPost = el.closest(post);
+    const subreddit = getSubredditForElement(parentPost);
+
     if (isOldReddit()) {
       const id = el.getAttribute("data-fullname") || "";
       const bodyEl = queryOwnElement(
@@ -121,6 +130,7 @@
       return {
         kind: "comment",
         id,
+        subreddit,
         text: cleanText(bodyEl?.textContent),
         element: el,
         primaryTarget: bodyEl,
@@ -138,6 +148,7 @@
     return {
       kind: "comment",
       id,
+      subreddit,
       text: cleanText(bodyEl?.textContent),
       element: el,
       primaryTarget: bodyEl,
@@ -145,58 +156,40 @@
     };
   }
 
-  function checkTestRule(text) {
-    const lower = text.toLowerCase();
-
-    if (lower.includes("test-safe")) {
-      return {
-        suspicious: true,
-        classification: "SAFE",
-        show: "Test Show",
-        reason: "Test rule marked this content as safe."
-      };
+  function findMatchingShow(data) {
+    if (!Array.isArray(protectedShows) || protectedShows.length === 0) {
+      return null;
     }
 
-    if (lower.includes("test-major")) {
-      return {
-        suspicious: true,
-        classification: "MAJOR_SPOILER",
-        show: "Test Show",
-        reason: "Test rule detected a major spoiler keyword."
-      };
+    const text = data.text || "";
+    const subredditSlug = slugify((data.subreddit || "").replace(/^r\//i, ""));
+
+    for (const entry of protectedShows) {
+      const showName = (entry?.show || "").trim();
+      if (!showName) {
+        continue;
+      }
+
+      const showRegex = new RegExp(`\\b${escapeRegExp(showName)}\\b`, "i");
+      if (showRegex.test(text)) {
+        return entry;
+      }
+
+      const showSlug = slugify(showName);
+      if (showSlug && showSlug.length >= 4 && subredditSlug === showSlug) {
+        return entry;
+      }
     }
 
-    const matchedShow = TEST_SHOW_KEYWORDS.find((show) => lower.includes(show));
-    const hasSuspiciousWord = TEST_SUSPICIOUS_WORDS.some((word) =>
-      lower.includes(word)
-    );
+    return null;
+  }
 
-    if (!matchedShow && !hasSuspiciousWord) {
-      return { suspicious: false };
-    }
-
-    const hasMajorWord = TEST_MAJOR_WORDS.some((word) => lower.includes(word));
-    const showLabel = matchedShow
-      ? matchedShow.replace(/\b\w/g, (char) => char.toUpperCase())
-      : "Protected topic";
-
-    if (matchedShow && hasMajorWord) {
-      return {
-        suspicious: true,
-        classification: "MAJOR_SPOILER",
-        show: showLabel,
-        reason: `Test rule: mentions "${showLabel}" with a major plot keyword.`
-      };
-    }
-
-    return {
-      suspicious: true,
-      classification: "POTENTIAL_SPOILER",
-      show: showLabel,
-      reason: matchedShow
-        ? `Test rule: mentions "${showLabel}".`
-        : "Test rule: contains a spoiler-related keyword."
-    };
+  function formatSourceLabel(source) {
+    if (source === "gemini") return "AI";
+    if (source === "cache") return "Cached";
+    if (source === "mock") return "Mock";
+    if (source === "fallback") return "Fallback";
+    return "";
   }
 
   function ensureWrappedTarget(targetEl) {
@@ -266,6 +259,8 @@
 
   function renderProtectionItem(item) {
     const { banner, title, reason, actionBtn } = item.ui;
+    const sourceLabel = formatSourceLabel(item.source);
+    const reasonText = sourceLabel ? `${item.reason} (${sourceLabel})` : item.reason;
 
     if (!protectionEnabled || item.classification === "SAFE") {
       banner.hidden = true;
@@ -286,7 +281,7 @@
     if (item.userRevealed) {
       banner.classList.add("ss-banner--revealed");
       title.textContent = `SpoilerShield: Revealed (${item.show})`;
-      reason.textContent = item.reason;
+      reason.textContent = reasonText;
       actionBtn.textContent = "Hide again";
       for (const el of item.blurTargets) {
         el.classList.remove("ss-is-blurred");
@@ -300,7 +295,7 @@
 
     if (item.classification === "CHECKING") {
       banner.classList.add("ss-banner--checking");
-      title.textContent = "SpoilerShield: Checking for spoilers...";
+      title.textContent = `SpoilerShield: Checking for spoilers (${item.show})...`;
       reason.textContent = item.reason;
       actionBtn.textContent = "Reveal";
       return;
@@ -309,18 +304,18 @@
     if (item.classification === "MAJOR_SPOILER") {
       banner.classList.add("ss-banner--major");
       title.textContent = `Major spoiler hidden — ${item.show}`;
-      reason.textContent = item.reason;
+      reason.textContent = reasonText;
       actionBtn.textContent = "Reveal";
       return;
     }
 
     banner.classList.add("ss-banner--potential");
     title.textContent = `Potential spoiler — ${item.show}`;
-    reason.textContent = item.reason;
+    reason.textContent = reasonText;
     actionBtn.textContent = "Review";
   }
 
-  function applyTemporaryBlurAndCheck(data, ruleResult) {
+  async function applyTemporaryBlurAndAnalyze(data, matchedShow) {
     if (!data.primaryTarget) {
       return;
     }
@@ -340,8 +335,9 @@
     const item = {
       element: data.element,
       classification: "CHECKING",
-      show: ruleResult.show,
-      reason: "Temporarily blurred while checking (Milestone 3 test rule).",
+      show: matchedShow.show,
+      reason: `Temporarily blurred while checking against S${matchedShow.season}E${matchedShow.episode}.`,
+      source: "",
       userRevealed: false,
       blurTargets: [wrapped.blurEl, ...extraBlurEls],
       ui: null
@@ -353,25 +349,46 @@
     renderProtectionItem(item);
 
     counts.flagged += 1;
-    console.log(
-      `[SpoilerShield] Flagged ${data.kind} #${counts.flagged} (${ruleResult.show}): "${previewText(data.title || data.text)}"`
-    );
 
-    // Simulate AI latency so you can see the temporary blur before classification settles.
-    window.setTimeout(() => {
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: "ANALYZE_TEXT",
+        payload: {
+          text: data.text,
+          show: matchedShow.show,
+          contentType: data.kind,
+          subreddit: data.subreddit || null
+        }
+      });
+
       if (!item.element.isConnected) {
         protectedItems.delete(item.element);
         return;
       }
 
-      item.classification = ruleResult.classification;
-      item.reason = ruleResult.reason;
-      renderProtectionItem(item);
+      const result = response?.result;
+      if (result) {
+        item.show = result.show || matchedShow.show;
+        item.classification = result.classification || "POTENTIAL_SPOILER";
+        item.reason = result.reason || "Kept blurred for manual review.";
+        item.source = result.source || "fallback";
+      } else {
+        item.classification = "POTENTIAL_SPOILER";
+        item.reason = "Backend returned no result. Kept blurred for manual review.";
+        item.source = "fallback";
+      }
+    } catch (error) {
+      if (!item.element.isConnected) {
+        protectedItems.delete(item.element);
+        return;
+      }
+      console.error("[SpoilerShield] Failed to analyze item:", error);
+      item.classification = "POTENTIAL_SPOILER";
+      item.reason = "Extension messaging error. Kept blurred for manual review.";
+      item.source = "fallback";
+    }
 
-      console.log(
-        `[SpoilerShield] Result for ${data.kind} (${ruleResult.show}): ${ruleResult.classification}`
-      );
-    }, SIMULATED_CHECK_DELAY_MS);
+    renderProtectionItem(item);
   }
 
   function collectTargets(root) {
@@ -423,9 +440,9 @@
       counts.comments += 1;
     }
 
-    const ruleResult = checkTestRule(data.text);
-    if (ruleResult.suspicious) {
-      applyTemporaryBlurAndCheck(data, ruleResult);
+    const matchedShow = findMatchingShow(data);
+    if (matchedShow) {
+      applyTemporaryBlurAndAnalyze(data, matchedShow);
     }
   }
 
@@ -438,6 +455,10 @@
       const batch = targets.slice(i, i + BATCH_SIZE);
       await new Promise((resolve) => {
         requestAnimationFrame(() => {
+          if (!protectionEnabled) {
+            resolve();
+            return;
+          }
           for (const target of batch) {
             processTarget(target);
           }
@@ -520,8 +541,6 @@
       childList: true,
       subtree: true
     });
-
-    console.log("[SpoilerShield] MutationObserver started.");
   }
 
   function stopObserver() {
@@ -530,7 +549,6 @@
       observer = null;
       pendingNodes.clear();
       scanScheduled = false;
-      console.log("[SpoilerShield] MutationObserver paused.");
     }
   }
 
@@ -541,6 +559,26 @@
         continue;
       }
       renderProtectionItem(item);
+    }
+  }
+
+  async function loadProtectedShows(forceRefresh = false) {
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: "GET_SETTINGS",
+        forceRefresh
+      });
+      protectedShows = Array.isArray(response?.protectedShows)
+        ? response.protectedShows
+        : [];
+
+      if (protectedShows.length === 0) {
+        console.warn(
+          "[SpoilerShield] No protected shows loaded. Ensure backend is running on http://127.0.0.1:8000 and shows are configured."
+        );
+      }
+    } catch (error) {
+      console.error("[SpoilerShield] Failed to load protected shows:", error);
     }
   }
 
@@ -557,24 +595,39 @@
   }
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== "local" || !changes.protectionEnabled) {
+    if (areaName !== "local") {
       return;
     }
 
-    const nextEnabled = Boolean(changes.protectionEnabled.newValue);
-    console.log(
-      `[SpoilerShield] Protection toggled: ${nextEnabled ? "ON" : "OFF"}`
-    );
-    applyProtectionState(nextEnabled);
+    if (changes.cachedProtectedShows) {
+      const nextShows = changes.cachedProtectedShows.newValue;
+      if (Array.isArray(nextShows)) {
+        protectedShows = nextShows;
+      }
+    }
+
+    if (changes.protectionEnabled) {
+      const nextEnabled = Boolean(changes.protectionEnabled.newValue);
+      console.log(
+        `[SpoilerShield] Protection toggled: ${nextEnabled ? "ON" : "OFF"}`
+      );
+      applyProtectionState(nextEnabled);
+    }
   });
 
   async function init() {
     try {
-      const response = await chrome.runtime.sendMessage({ type: "GET_STATUS" });
-      protectionEnabled = response?.ok ? response.protectionEnabled : true;
+      const statusResponse = await chrome.runtime.sendMessage({
+        type: "GET_STATUS"
+      });
+      protectionEnabled = statusResponse?.ok
+        ? statusResponse.protectionEnabled
+        : true;
+
+      await loadProtectedShows(false);
 
       console.log(
-        `[SpoilerShield] Loaded on ${window.location.hostname} | Protection: ${protectionEnabled ? "ON" : "OFF"} (Milestone 3 test rules active)`
+        `[SpoilerShield] Loaded on ${window.location.hostname} | Protection: ${protectionEnabled ? "ON" : "OFF"} | Shows: ${protectedShows.length}`
       );
 
       if (protectionEnabled) {

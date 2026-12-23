@@ -33,7 +33,7 @@ Checks that the backend server is running.
 {
   "status": "ok",
   "service": "SpoilerShield API",
-  "version": "0.4.0"
+  "version": "0.5.0"
 }
 ```
 
@@ -94,7 +94,7 @@ Returns the saved settings payload matching the exact same structure.
 
 Analyzes a piece of Reddit post or comment text against the user's saved viewing progress and records an entry in recent activity.
 
-> **Milestone 4 status:** Uses a local mock classifier (`"source": "mock"`). Gemini AI classification replaces this in Milestone 5.
+> **Milestone 5 status:** Supports Gemini AI classification (`CLASSIFIER_MODE=gemini`, default), local mock rules (`CLASSIFIER_MODE=mock`), in-memory viewing-progress-aware caching (`"source": "cache"`), and fail-closed fallback (`"source": "fallback"` returning `POTENTIAL_SPOILER` on any error, timeout, missing key, or rate limit).
 
 **Request Body**
 ```json
