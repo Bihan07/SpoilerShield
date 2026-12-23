@@ -51,7 +51,7 @@ export const MOCK_SETTINGS = {
   protectedShows: MOCK_PROTECTED_SHOWS.protectedShows,
   // Protection preference defaults (final field names to confirm with backend teammate)
   protectionEnabled: true,
-  sensitivity: 'balanced', // 'relaxed' | 'balanced' | 'strict'
+  sensitivity: 'medium', // 'low' | 'medium' | 'high'
   redditEnabled: true,
   blurPotentialSpoilers: true,
 }
