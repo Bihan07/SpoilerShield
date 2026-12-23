@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Secrets & environment variables (NEVER commit your Gemini API key)
+.env
+backend/.env
+
+# Local runtime state generated while testing
+backend/state/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

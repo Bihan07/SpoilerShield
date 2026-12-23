@@ -1,0 +1,143 @@
+/* SpoilerShield injected styles (all classes prefixed with ss-).
+ * Uses CSS blur instead of deleting content so users can always reveal it.
+ */
+
+.ss-blur-target {
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+.ss-blur-target.ss-is-blurred {
+  filter: blur(8px);
+  opacity: 0.72;
+  user-select: none;
+  pointer-events: none;
+}
+
+.ss-banner {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0 0 8px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background-color: #0f172a;
+  color: #f8fafc;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: normal;
+  text-transform: none;
+  text-decoration: none;
+  white-space: normal;
+  pointer-events: auto;
+  user-select: auto;
+  position: relative;
+  z-index: 2;
+}
+
+.ss-banner--checking {
+  border-color: #38bdf8;
+  background-color: rgba(15, 23, 42, 0.96);
+}
+
+.ss-banner--potential {
+  border-color: #f59e0b;
+  background-color: rgba(41, 29, 7, 0.96);
+}
+
+.ss-banner--major {
+  border-color: #ef4444;
+  background-color: rgba(48, 12, 16, 0.96);
+}
+
+.ss-banner--revealed {
+  border-color: #475569;
+  background-color: rgba(15, 23, 42, 0.88);
+  color: #cbd5e1;
+}
+
+.ss-banner__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.ss-banner__title {
+  font-weight: 700;
+  font-size: 12px;
+  color: #f8fafc;
+}
+
+.ss-banner--potential .ss-banner__title {
+  color: #fcd34d;
+}
+
+.ss-banner--major .ss-banner__title {
+  color: #fca5a5;
+}
+
+.ss-banner--checking .ss-banner__title {
+  color: #7dd3fc;
+}
+
+.ss-banner--revealed .ss-banner__title {
+  color: #cbd5e1;
+}
+
+.ss-banner__reason {
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.ss-btn {
+  box-sizing: border-box;
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  padding: 5px 10px;
+  background-color: #1e293b;
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ss-btn:hover {
+  background-color: #334155;
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.ss-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.ss-banner--major .ss-btn {
+  border-color: rgba(248, 113, 113, 0.55);
+  background-color: rgba(127, 29, 29, 0.7);
+}
+
+.ss-banner--major .ss-btn:hover {
+  background-color: rgba(153, 27, 27, 0.9);
+}
+
+.ss-banner--potential .ss-btn {
+  border-color: rgba(251, 191, 36, 0.55);
+  background-color: rgba(120, 53, 15, 0.7);
+}
+
+.ss-banner--potential .ss-btn:hover {
+  background-color: rgba(146, 64, 14, 0.9);
+}

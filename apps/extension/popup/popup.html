@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpoilerShield</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="popup">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">S</span>
+        <div>
+          <h1 class="title">SpoilerShield</h1>
+          <p class="tagline">Enjoy the story. Not the spoilers.</p>
+        </div>
+      </div>
+      <span id="statusPill" class="status-pill status-on">Active</span>
+    </header>
+
+    <section class="card" aria-labelledby="protectionHeading">
+      <div class="card-row">
+        <div>
+          <h2 id="protectionHeading" class="card-title">Reddit Protection</h2>
+          <p id="statusDescription" class="card-text">
+            Ready to monitor Reddit posts and comments.
+          </p>
+        </div>
+      </div>
+
+      <button
+        id="toggleBtn"
+        type="button"
+        class="toggle-btn"
+        aria-pressed="true"
+      >
+        Pause Protection
+      </button>
+    </section>
+
+    <p id="errorMessage" class="error-message" role="alert" hidden></p>
+
+    <footer class="footer">
+      <span>Milestone 3 &middot; Blur &amp; reveal test active</span>
+      <span>v0.3.0</span>
+    </footer>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>
