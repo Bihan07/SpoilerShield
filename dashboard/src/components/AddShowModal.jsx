@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Plus, Tv, X } from 'lucide-react'
 import {
   getEpisodeCount,
   getShowMetadata,
@@ -157,7 +157,7 @@ function AddShowModal({ isOpen, onClose, onAdd, existingShows, isSaving }) {
     >
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]"
+        className="absolute inset-0 bg-slate-900/45 backdrop-blur-[3px]"
         onClick={() => {
           if (!isSaving) onClose()
         }}
@@ -165,18 +165,23 @@ function AddShowModal({ isOpen, onClose, onAdd, existingShows, isSaving }) {
       />
 
       {/* Modal Card */}
-      <div className="page-enter relative z-10 w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xl">
+      <div className="page-enter relative z-10 w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xl shadow-slate-900/15">
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
-          <div>
-            <h2
-              id="add-show-title"
-              className="text-base font-semibold text-slate-900"
-            >
-              Add Protected Show
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Enter the latest season and episode you have finished watching.
-            </p>
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200/70">
+              <Tv className="h-5 w-5" strokeWidth={2} />
+            </span>
+            <div>
+              <h2
+                id="add-show-title"
+                className="text-base font-semibold text-slate-900"
+              >
+                Add Protected Show
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Enter the latest season and episode you have finished watching.
+              </p>
+            </div>
           </div>
 
           <button
@@ -319,7 +324,7 @@ function AddShowModal({ isOpen, onClose, onAdd, existingShows, isSaving }) {
             <button
               type="submit"
               disabled={isSaving}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-600/20 transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-700 to-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:from-indigo-800 hover:to-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Plus className="h-4 w-4" />
               <span>{isSaving ? 'Adding…' : 'Add Show'}</span>

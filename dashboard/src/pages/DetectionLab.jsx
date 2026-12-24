@@ -1,16 +1,42 @@
 import { useEffect, useState } from 'react'
 import {
+  AlertTriangle,
+  CheckCircle2,
   FlaskConical,
   Info,
   Loader2,
   RotateCcw,
+  ScanSearch,
+  ShieldAlert,
   Sparkles,
   Tv,
 } from 'lucide-react'
 import ClassificationBadge from '../components/ClassificationBadge'
+import { useToast } from '../components/ToastProvider'
 import { analyzeText, getSettings, isMockMode } from '../services/api'
 
-function DetectionLab() {
+const RESULT_HEADER_STYLES = {
+  Safe: {
+    wrap: 'border-emerald-200/80 bg-emerald-50/70',
+    icon: CheckCircle2,
+    iconClass: 'text-emerald-600',
+    title: 'No spoiler detected',
+  },
+  'Potential Spoiler': {
+    wrap: 'border-amber-200/80 bg-amber-50/70',
+    icon: AlertTriangle,
+    iconClass: 'text-amber-600',
+    title: 'Potential spoiler flagged',
+  },
+  'Major Spoiler': {
+    wrap: 'border-rose-200/80 bg-rose-50/70',
+    icon: ShieldAlert,
+    iconClass: 'text-rose-600',
+    title: 'Major spoiler flagged',
+  },
+}
+
+function DetectionLab({ onSettingsSync }) {
   const [protectedShows, setProtectedShows] = useState([])
   const [isLoadingShows, setIsLoadingShows] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -22,6 +48,7 @@ function DetectionLab() {
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [analyzeError, setAnalyzeError] = useState('')
   const [result, setResult] = useState(null)
+  const { showToast } = useToast()
 
   useEffect(() => {
     let isMounted = true
@@ -39,6 +66,7 @@ function DetectionLab() {
         if (shows.length > 0) {
           setSelectedShowName(shows[0].show)
         }
+        onSettingsSync?.(data)
       } catch (err) {
         if (!isMounted) return
         setLoadError(err.message || 'Could not load protected shows.')
@@ -53,16 +81,18 @@ function DetectionLab() {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [onSettingsSync])
 
   const selectedShow =
     protectedShows.find((item) => item.show === selectedShowName) ?? null
+
+  const trimmedText = sampleText.trim()
+  const wordCount = trimmedText ? trimmedText.split(/\s+/).length : 0
 
   const handleAnalyze = async (event) => {
     event.preventDefault()
 
     const errors = {}
-    const trimmedText = sampleText.trim()
 
     if (!selectedShow) {
       errors.show = 'Select a protected show first.'
@@ -93,8 +123,14 @@ function DetectionLab() {
         analyzedProgress: `S${selectedShow.season} E${selectedShow.episode}`,
       })
     } catch (err) {
+      const message = err.message || 'Analysis failed. Please try again.'
       setResult(null)
-      setAnalyzeError(err.message || 'Analysis failed. Please try again.')
+      setAnalyzeError(message)
+      showToast({
+        title: 'Analysis failed',
+        message,
+        variant: 'error',
+      })
     } finally {
       setIsAnalyzing(false)
     }
@@ -113,31 +149,49 @@ function DetectionLab() {
     Boolean(analyzeError) ||
     Object.keys(validationErrors).length > 0
 
+  const resultHeader = result
+    ? RESULT_HEADER_STYLES[result.classification] ?? {
+        wrap: 'border-slate-200 bg-slate-50',
+        icon: ScanSearch,
+        iconClass: 'text-slate-600',
+        title: 'Analysis complete',
+      }
+    : null
+  const ResultHeaderIcon = resultHeader?.icon
+
   return (
     <div className="space-y-6">
-      {/* Header Summary Card */}
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs sm:p-7">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      {/* Header Banner */}
+      <section className="shadow-card relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-7">
+        <div
+          className="pointer-events-none absolute -top-20 -right-12 h-48 w-48 rounded-full bg-violet-100/50 blur-3xl"
+          aria-hidden="true"
+        />
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-700 to-violet-600 text-white shadow-sm shadow-indigo-600/20">
               <FlaskConical className="h-5 w-5" strokeWidth={2} />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Spoiler Detection Lab
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-slate-900">
+                  Spoiler Detection Lab
+                </h2>
+                <code className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200/80">
+                  POST /analyze
+                </code>
+              </div>
               <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-500">
-                Test sample Reddit text against one of your protected shows using
-                the <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700">POST /analyze</code>{' '}
-                service layer. Ready to connect to the FastAPI Gemini backend when
+                Inspect sample Reddit text against your saved episode progress.
+                Built to connect directly to the FastAPI Gemini backend once
                 available.
               </p>
             </div>
           </div>
 
           {isMockMode && (
-            <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700">
-              <Info className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+            <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800">
+              <Info className="h-3.5 w-3.5 shrink-0 text-amber-600" strokeWidth={2} />
               <span>Mock Analysis Mode</span>
             </span>
           )}
@@ -154,34 +208,42 @@ function DetectionLab() {
       )}
 
       {/* Two-Column Workbench */}
-      <div className="grid gap-6 lg:grid-cols-5">
-        {/* Input Form */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Input Workspace */}
         <form
           onSubmit={handleAnalyze}
           noValidate
-          className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs lg:col-span-3"
+          className="shadow-card rounded-2xl border border-slate-200/80 bg-white p-6 lg:col-span-7"
         >
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900">Sample Input</h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Choose a show from your watchlist and paste sample post or comment
-              text below.
-            </p>
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Analysis Workspace
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Select a protected show and paste sample text to inspect.
+              </p>
+            </div>
+            {selectedShow && (
+              <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200/70 sm:inline-flex">
+                <span>S{selectedShow.season} E{selectedShow.episode}</span>
+              </span>
+            )}
           </div>
 
-          <div className="mt-5 space-y-4">
+          <div className="mt-5 space-y-5">
             {/* Protected Show Selector */}
             <div>
               <label
                 htmlFor="lab-show-select"
-                className="mb-1.5 block text-xs font-medium text-slate-700"
+                className="mb-1.5 block text-xs font-semibold text-slate-700"
               >
                 Protected Show
               </label>
               {isLoadingShows ? (
-                <div className="h-10 w-full animate-pulse rounded-xl bg-slate-100" />
+                <div className="h-11 w-full animate-pulse rounded-xl bg-slate-100" />
               ) : protectedShows.length === 0 ? (
-                <div className="flex items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500">
+                <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3.5 py-3 text-xs text-slate-500">
                   <Tv className="h-4 w-4 shrink-0 text-slate-400" />
                   <span>
                     No protected shows available. Add a show in Protected Shows
@@ -204,10 +266,10 @@ function DetectionLab() {
                   }}
                   disabled={isAnalyzing}
                   aria-invalid={Boolean(validationErrors.show)}
-                  className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus:outline-none focus:ring-2 disabled:opacity-60 ${
+                  className={`w-full rounded-xl border bg-slate-50/60 px-3.5 py-2.5 text-sm font-medium text-slate-900 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 disabled:opacity-60 ${
                     validationErrors.show
                       ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-100'
-                      : 'border-slate-200 focus:border-indigo-400 focus:ring-indigo-100'
+                      : 'border-slate-200 focus:ring-indigo-100'
                   }`}
                 >
                   {protectedShows.map((item) => (
@@ -226,20 +288,22 @@ function DetectionLab() {
 
             {/* Sample Textarea */}
             <div>
-              <div className="mb-1.5 flex items-center justify-between">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="lab-sample-text"
-                  className="text-xs font-medium text-slate-700"
+                  className="text-xs font-semibold text-slate-700"
                 >
                   Sample Reddit Post or Comment
                 </label>
-                <span className="text-[11px] text-slate-400">
-                  {sampleText.length} characters
-                </span>
+                <div className="tabular-nums flex items-center gap-2.5 text-[11px] text-slate-400">
+                  <span>{wordCount} words</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{sampleText.length} chars</span>
+                </div>
               </div>
               <textarea
                 id="lab-sample-text"
-                rows={7}
+                rows={8}
                 value={sampleText}
                 onChange={(event) => {
                   setSampleText(event.target.value)
@@ -254,10 +318,10 @@ function DetectionLab() {
                 disabled={isAnalyzing}
                 placeholder="Paste a sample Reddit post or comment here to test the analysis flow..."
                 aria-invalid={Boolean(validationErrors.text)}
-                className={`w-full resize-y rounded-xl border bg-white px-3.5 py-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 disabled:opacity-60 ${
+                className={`w-full resize-y rounded-xl border bg-slate-50/50 px-4 py-3.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 disabled:opacity-60 ${
                   validationErrors.text
                     ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-100'
-                    : 'border-slate-200 focus:border-indigo-400 focus:ring-indigo-100'
+                    : 'border-slate-200 focus:ring-indigo-100'
                 }`}
               />
               {validationErrors.text && (
@@ -267,139 +331,178 @@ function DetectionLab() {
               )}
             </div>
 
-            {/* Actions */}
-            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={handleClear}
-                disabled={!canClear || isAnalyzing}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <RotateCcw className="h-4 w-4" />
-                <span>Clear</span>
-              </button>
-              <button
-                type="submit"
-                disabled={isAnalyzing || isLoadingShows || protectedShows.length === 0}
-                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2 text-sm font-medium text-white shadow-sm shadow-indigo-600/20 transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isAnalyzing ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Analyzing…</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" />
-                    <span>Analyze</span>
-                  </>
-                )}
-              </button>
+            {/* Action Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+              <p className="text-[11px] text-slate-400">
+                Uses <code className="text-slate-500">analyzeText()</code> from{' '}
+                <code className="text-slate-500">services/api.js</code>
+              </p>
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  disabled={!canClear || isAnalyzing}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Clear</span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    isAnalyzing || isLoadingShows || protectedShows.length === 0
+                  }
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-700 to-violet-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:from-indigo-800 hover:to-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isAnalyzing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Analyzing…</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4" />
+                      <span>Analyze Text</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </form>
 
-        {/* Analysis Result Panel */}
-        <section className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs lg:col-span-2">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900">
-              Analysis Result
-            </h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Classification output returned by <code className="text-[11px] text-slate-600">analyzeText()</code>.
-            </p>
+        {/* Inspection / Result Panel */}
+        <section className="shadow-card flex flex-col rounded-2xl border border-slate-200/80 bg-white p-6 lg:col-span-5">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-4">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Inspection Output
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Classification details returned by the API layer.
+              </p>
+            </div>
+            <ScanSearch className="h-4 w-4 text-slate-400" aria-hidden="true" />
           </div>
 
           <div className="mt-5 flex-1">
             {isAnalyzing ? (
-              <div className="flex h-full min-h-56 flex-col items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50/70 p-6 text-center">
-                <Loader2 className="h-7 w-7 animate-spin text-indigo-600" />
-                <p className="mt-3 text-sm font-medium text-slate-800">
-                  Analyzing sample text…
+              <div className="relative flex h-full min-h-64 flex-col items-center justify-center overflow-hidden rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-6 text-center">
+                <div
+                  className="scan-beam pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-transparent via-indigo-400/25 to-transparent"
+                  aria-hidden="true"
+                />
+                <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-indigo-700 shadow-sm ring-1 ring-indigo-200/80">
+                  <Loader2 className="h-6 w-6 animate-spin" />
+                </div>
+                <p className="relative mt-4 text-sm font-semibold text-slate-900">
+                  Scanning sample text…
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Waiting for response from the analysis service.
+                <p className="relative mt-1 max-w-xs text-xs text-slate-500">
+                  Waiting for a response from the analysis service.
                 </p>
               </div>
             ) : analyzeError ? (
               <div
                 role="alert"
-                className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
+                className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700"
               >
                 <p className="font-semibold">Analysis Error</p>
-                <p className="mt-1 text-xs leading-relaxed">{analyzeError}</p>
+                <p className="mt-1.5 text-xs leading-relaxed">{analyzeError}</p>
               </div>
             ) : !result ? (
-              <div className="flex h-full min-h-56 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center">
-                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-slate-400 ring-1 ring-slate-200">
+              <div className="flex h-full min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-slate-400 shadow-xs ring-1 ring-slate-200">
                   <FlaskConical className="h-5 w-5" />
                 </div>
-                <p className="mt-3 text-xs font-medium text-slate-600">
-                  No analysis run yet
+                <p className="mt-4 text-sm font-semibold text-slate-700">
+                  Ready to inspect
                 </p>
-                <p className="mt-1 max-w-xs text-[11px] leading-relaxed text-slate-400">
-                  Select a protected show, enter sample text, and click Analyze to
-                  preview the result card.
+                <p className="mt-1 max-w-xs text-xs leading-relaxed text-slate-400">
+                  Choose a show, paste sample text, and click{' '}
+                  <strong className="font-medium text-slate-500">
+                    Analyze Text
+                  </strong>{' '}
+                  to view the returned result card.
                 </p>
               </div>
             ) : (
-              <div className="space-y-4 rounded-xl border border-slate-200/80 bg-slate-50/60 p-5">
+              <div className="space-y-4">
                 {result.isMockResponse && (
-                  <div className="flex items-start gap-2 rounded-lg border border-amber-200/80 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+                  <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-800">
                     <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
                     <span>
                       <strong>Sample/mock response only.</strong> Gemini AI is not
-                      connected—this result is a placeholder for testing the UI.
+                      connected—this placeholder verifies the UI and API flow.
                     </span>
                   </div>
                 )}
 
-                <div>
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                    Classification
-                  </p>
-                  <div className="mt-2">
-                    <ClassificationBadge classification={result.classification} />
+                <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+                  {/* Distinct Classification Header */}
+                  <div
+                    className={`flex items-center justify-between gap-3 border-b px-4 py-3.5 ${resultHeader.wrap}`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <ResultHeaderIcon
+                        className={`h-4 w-4 shrink-0 ${resultHeader.iconClass}`}
+                        strokeWidth={2.2}
+                      />
+                      <span className="text-xs font-semibold text-slate-900">
+                        {resultHeader.title}
+                      </span>
+                    </div>
+                    <ClassificationBadge
+                      classification={result.classification}
+                      size="sm"
+                    />
+                  </div>
+
+                  {/* Structured Details */}
+                  <div className="divide-y divide-slate-100 p-4 text-xs">
+                    {(result.show || result.analyzedShow) && (
+                      <div className="pb-3.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          Protected Show Context
+                        </p>
+                        <p className="mt-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
+                          <span>{result.show || result.analyzedShow}</span>
+                          {result.analyzedProgress && (
+                            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                              {result.analyzedProgress}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                    )}
+
+                    {result.confidence !== null &&
+                      result.confidence !== undefined && (
+                        <div className="py-3.5">
+                          <div className="flex items-center justify-between">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              Confidence
+                            </p>
+                            <span className="tabular-nums font-semibold text-slate-900">
+                              {result.confidence}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                    {result.reason && (
+                      <div className="pt-3.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          Response Note
+                        </p>
+                        <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                          {result.reason}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
-
-                {(result.show || result.analyzedShow) && (
-                  <div className="border-t border-slate-200/70 pt-3">
-                    <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                      Protected Show
-                    </p>
-                    <p className="mt-1 text-sm font-medium text-slate-800">
-                      {result.show || result.analyzedShow}
-                      {result.analyzedProgress && (
-                        <span className="ml-2 text-xs font-normal text-slate-500">
-                          ({result.analyzedProgress})
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                )}
-
-                {result.confidence !== null && result.confidence !== undefined && (
-                  <div className="border-t border-slate-200/70 pt-3">
-                    <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                      Confidence
-                    </p>
-                    <p className="mt-1 text-sm font-semibold text-slate-900">
-                      {result.confidence}
-                    </p>
-                  </div>
-                )}
-
-                {result.reason && (
-                  <div className="border-t border-slate-200/70 pt-3">
-                    <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                      Response Note
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                      {result.reason}
-                    </p>
-                  </div>
-                )}
               </div>
             )}
           </div>

@@ -3,7 +3,7 @@ import Sidebar from './Sidebar'
 import TopHeader from './TopHeader'
 import { NAV_ITEMS } from '../config/navigation'
 
-function Layout({ activeSection, onSelectSection, children }) {
+function Layout({ activeSection, onSelectSection, protectionStatus, children }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
   const currentNavItem =
@@ -26,11 +26,11 @@ function Layout({ activeSection, onSelectSection, children }) {
   }, [])
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex min-h-screen bg-[var(--color-surface)]">
       {/* Mobile Drawer Backdrop */}
       {isMobileMenuOpen && (
         <div
-          className="fixed inset-0 z-30 bg-slate-900/30 backdrop-blur-[1px] transition-opacity lg:hidden"
+          className="fixed inset-0 z-30 bg-slate-900/35 backdrop-blur-[2px] transition-opacity lg:hidden"
           onClick={() => setIsMobileMenuOpen(false)}
           aria-hidden="true"
         />
@@ -41,6 +41,7 @@ function Layout({ activeSection, onSelectSection, children }) {
         onSelectSection={handleSelectSection}
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
+        protectionStatus={protectionStatus}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -48,6 +49,7 @@ function Layout({ activeSection, onSelectSection, children }) {
           title={currentNavItem.title}
           subtitle={currentNavItem.subtitle}
           onOpenMenu={() => setIsMobileMenuOpen(true)}
+          protectionEnabled={protectionStatus?.protectionEnabled ?? true}
         />
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">

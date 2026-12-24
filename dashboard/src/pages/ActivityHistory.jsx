@@ -14,6 +14,12 @@ import { getActivity, isMockMode } from '../services/api'
 
 const FILTER_OPTIONS = ['All', 'Safe', 'Potential Spoiler', 'Major Spoiler']
 
+const SEVERITY_ACCENTS = {
+  Safe: 'bg-emerald-500',
+  'Potential Spoiler': 'bg-amber-400',
+  'Major Spoiler': 'bg-rose-500',
+}
+
 function formatTimestamp(isoString) {
   const date = new Date(isoString)
   if (Number.isNaN(date.getTime())) return isoString
@@ -59,21 +65,25 @@ function ActivityHistory() {
     }
   }, [])
 
-  const filterCounts = useMemo(() => {
+  const { filterCounts, hiddenCount } = useMemo(() => {
     const counts = {
       All: activity.length,
       Safe: 0,
       'Potential Spoiler': 0,
       'Major Spoiler': 0,
     }
+    let hidden = 0
 
     for (const item of activity) {
       if (item.classification in counts) {
         counts[item.classification] += 1
       }
+      if (item.visibility === 'hidden') {
+        hidden += 1
+      }
     }
 
-    return counts
+    return { filterCounts: counts, hiddenCount: hidden }
   }, [activity])
 
   const filteredActivity = useMemo(() => {
@@ -98,13 +108,28 @@ function ActivityHistory() {
     setSearchQuery('')
   }
 
+  const summaryItems = [
+    { label: 'Total Records', value: activity.length, tone: 'text-slate-900' },
+    {
+      label: 'Major Spoilers',
+      value: filterCounts['Major Spoiler'],
+      tone: 'text-rose-600',
+    },
+    {
+      label: 'Potential Spoilers',
+      value: filterCounts['Potential Spoiler'],
+      tone: 'text-amber-600',
+    },
+    { label: 'Kept Hidden', value: hiddenCount, tone: 'text-indigo-700' },
+  ]
+
   return (
     <div className="space-y-6">
       {/* Header Summary Card */}
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs sm:p-7">
+      <section className="shadow-card rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-7">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-50 to-violet-50 text-indigo-700 ring-1 ring-indigo-200/70">
               <History className="h-5 w-5" strokeWidth={2} />
             </div>
             <div>
@@ -117,29 +142,43 @@ function ActivityHistory() {
                 {isMockMode && (
                   <span className="text-slate-600">
                     Currently displaying sample records—live Reddit scanning is not
-                    connected yet.
+                    connected.
                   </span>
                 )}
               </p>
             </div>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {isMockMode && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700">
-                <Info className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                <span>Sample Data</span>
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600">
-              <span>{isLoading ? '—' : `${activity.length} records`}</span>
+          {isMockMode && (
+            <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800">
+              <Info className="h-3.5 w-3.5 shrink-0 text-amber-600" strokeWidth={2} />
+              <span>Sample Data</span>
             </span>
-          </div>
+          )}
+        </div>
+
+        {/* Summary Strip */}
+        <div className="mt-5 grid grid-cols-2 gap-3 border-t border-slate-100 pt-5 sm:grid-cols-4">
+          {summaryItems.map((metric) => (
+            <div
+              key={metric.label}
+              className="rounded-xl border border-slate-100 bg-slate-50/75 px-3.5 py-2.5"
+            >
+              <p className="text-[11px] font-medium text-slate-500">
+                {metric.label}
+              </p>
+              <p
+                className={`tabular-nums mt-0.5 text-xl font-semibold tracking-tight ${metric.tone}`}
+              >
+                {isLoading ? '—' : metric.value}
+              </p>
+            </div>
+          ))}
         </div>
       </section>
 
       {/* Filters & Search Toolbar */}
-      <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5">
+      <section className="shadow-card rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           {/* Classification Filter Pills */}
           <div
@@ -156,17 +195,17 @@ function ActivityHistory() {
                   aria-pressed={isSelected}
                   disabled={isLoading}
                   onClick={() => setActiveFilter(filter)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all disabled:opacity-60 ${
                     isSelected
-                      ? 'bg-indigo-600 text-white shadow-xs'
+                      ? 'bg-gradient-to-r from-indigo-700 to-violet-600 text-white shadow-sm shadow-indigo-600/15'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900'
                   }`}
                 >
                   <span>{filter}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                    className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] ${
                       isSelected
-                        ? 'bg-indigo-500 text-white'
+                        ? 'bg-white/20 text-white'
                         : 'bg-white text-slate-500'
                     }`}
                   >
@@ -178,7 +217,7 @@ function ActivityHistory() {
           </div>
 
           {/* Search Input */}
-          <div className="relative w-full lg:w-72">
+          <div className="relative w-full lg:w-76">
             <Search
               className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
               aria-hidden="true"
@@ -190,7 +229,7 @@ function ActivityHistory() {
               placeholder="Search show or subreddit..."
               aria-label="Search activity by show name or subreddit"
               disabled={isLoading}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pr-9 pl-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-60"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pr-9 pl-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-60"
             />
             {searchQuery && (
               <button
@@ -216,7 +255,7 @@ function ActivityHistory() {
           <button
             type="button"
             onClick={() => loadActivityData()}
-            className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-100/60"
+            className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100/60"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Retry</span>
@@ -224,17 +263,28 @@ function ActivityHistory() {
         </div>
       )}
 
-      {/* Activity List Card */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+      {/* Activity Timeline / List Card */}
+      <section className="shadow-card overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
         <div className="flex flex-col gap-2 border-b border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
           <h3 className="text-sm font-semibold text-slate-900">
             Activity Records
           </h3>
-          <span className="text-xs text-slate-500">
-            {isLoading
-              ? 'Loading…'
-              : `Showing ${filteredActivity.length} of ${activity.length}`}
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="tabular-nums text-xs text-slate-500">
+              {isLoading
+                ? 'Loading…'
+                : `Showing ${filteredActivity.length} of ${activity.length}`}
+            </span>
+            {hasActiveFilters && !isLoading && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="text-xs font-semibold text-indigo-700 transition-colors hover:text-indigo-900"
+              >
+                Reset
+              </button>
+            )}
+          </div>
         </div>
 
         {isLoading ? (
@@ -253,9 +303,9 @@ function ActivityHistory() {
             ))}
           </div>
         ) : activity.length === 0 ? (
-          <div className="px-6 py-14 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
-              <History className="h-6 w-6" strokeWidth={1.8} />
+          <div className="px-6 py-16 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+              <History className="h-7 w-7" strokeWidth={1.8} />
             </div>
             <h4 className="mt-4 text-sm font-semibold text-slate-900">
               No activity recorded yet
@@ -265,8 +315,8 @@ function ActivityHistory() {
             </p>
           </div>
         ) : filteredActivity.length === 0 ? (
-          <div className="px-6 py-12 text-center">
-            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
+          <div className="px-6 py-14 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
               <Search className="h-5 w-5" />
             </div>
             <h4 className="mt-4 text-sm font-semibold text-slate-900">
@@ -280,7 +330,7 @@ function ActivityHistory() {
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="mt-4 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                className="mt-4 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
               >
                 Reset Filters
               </button>
@@ -290,23 +340,29 @@ function ActivityHistory() {
           <ul className="divide-y divide-slate-100">
             {filteredActivity.map((item) => {
               const isHidden = item.visibility === 'hidden'
+              const accentClass =
+                SEVERITY_ACCENTS[item.classification] ?? 'bg-slate-300'
 
               return (
                 <li
                   key={item.id}
-                  className="px-6 py-4 transition-colors duration-150 hover:bg-slate-50/70"
+                  className="group relative px-6 py-4.5 transition-colors duration-150 hover:bg-slate-50/80"
                 >
+                  <span
+                    className={`absolute inset-y-3 left-0 w-[3px] rounded-r-full opacity-75 transition-opacity group-hover:opacity-100 ${accentClass}`}
+                    aria-hidden="true"
+                  />
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-slate-800 sm:whitespace-normal">
+                    <div className="min-w-0 flex-1 pl-1">
+                      <p className="truncate text-sm font-medium leading-relaxed text-slate-800 sm:whitespace-normal">
                         {item.preview}
                       </p>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                        <span className="font-medium text-slate-700">
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
+                        <span className="font-semibold text-slate-700">
                           {item.show}
                         </span>
                         {item.subreddit && (
-                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">
+                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200/60">
                             {item.subreddit}
                           </span>
                         )}
@@ -317,12 +373,12 @@ function ActivityHistory() {
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 pl-1 lg:pl-0">
                       <ClassificationBadge classification={item.classification} />
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ${
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${
                           isHidden
-                            ? 'bg-slate-100 text-slate-700 ring-slate-200'
+                            ? 'bg-indigo-50/70 text-indigo-800 ring-indigo-200/80'
                             : 'bg-white text-slate-500 ring-slate-200/80'
                         }`}
                       >
