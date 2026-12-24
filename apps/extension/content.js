@@ -594,6 +594,15 @@
     }
   }
 
+  function rescanUnprotectedElements() {
+    document.querySelectorAll(`[${SCANNED_ATTR}]`).forEach((el) => {
+      if (!protectedItems.has(el)) {
+        el.removeAttribute(SCANNED_ATTR);
+      }
+    });
+    queueScan(document);
+  }
+
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== "local") {
       return;
@@ -602,7 +611,18 @@
     if (changes.cachedProtectedShows) {
       const nextShows = changes.cachedProtectedShows.newValue;
       if (Array.isArray(nextShows)) {
+        const previousKeys = new Set(
+          protectedShows.map((entry) => (entry?.show || "").trim().toLowerCase())
+        );
+        const hasNewShow = nextShows.some((entry) => {
+          const name = (entry?.show || "").trim().toLowerCase();
+          return name && !previousKeys.has(name);
+        });
         protectedShows = nextShows;
+
+        if (protectionEnabled && hasNewShow) {
+          rescanUnprotectedElements();
+        }
       }
     }
 

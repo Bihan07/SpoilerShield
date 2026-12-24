@@ -94,7 +94,7 @@ Returns the saved settings payload matching the exact same structure.
 
 Analyzes a piece of Reddit post or comment text against the user's saved viewing progress and records an entry in recent activity.
 
-> **Milestone 5 status:** Supports Gemini AI classification (`CLASSIFIER_MODE=gemini`, default), local mock rules (`CLASSIFIER_MODE=mock`), in-memory viewing-progress-aware caching (`"source": "cache"`), and fail-closed fallback (`"source": "fallback"` returning `POTENTIAL_SPOILER` on any error, timeout, missing key, or rate limit).
+> **Milestone 5–7 status:** Supports Gemini AI classification (`CLASSIFIER_MODE=gemini`, default) enriched with verified episode-aware reference data from `data/spoiler_reference_data.json` (currently *Stranger Things* Seasons 1–4), local mock rules (`CLASSIFIER_MODE=mock`), viewing-progress- and reference-fingerprint-aware in-memory caching (`"source": "cache"`), and fail-closed fallback (`"source": "fallback"` returning `POTENTIAL_SPOILER` on any error, timeout, missing key, or rate limit).
 
 **Request Body**
 ```json
