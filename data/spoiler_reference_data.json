@@ -1,0 +1,196 @@
+{
+  "version": "1.0.0",
+  "updatedAt": "2026-12-24",
+  "shows": [
+    {
+      "show": "Stranger Things",
+      "aliases": [
+        "strangerthings"
+      ],
+      "coverage": "Seasons 1-4",
+      "notes": "Verified chronology for major events across Seasons 1 through 4. Events beyond the documented episodes or in later unindexed seasons must be treated cautiously as potential spoilers.",
+      "events": [
+        {
+          "id": "st-s1e08-barb-death",
+          "season": 1,
+          "episode": 8,
+          "episodeTitle": "Chapter Eight: The Upside Down",
+          "category": "death",
+          "severity": "major",
+          "summary": "Barbara 'Barb' Holland's death in the Upside Down is confirmed when Hopper and Joyce find her body.",
+          "keywords": ["barb", "barbara", "holland", "dead", "dies", "death", "upside down"]
+        },
+        {
+          "id": "st-s1e08-will-rescued",
+          "season": 1,
+          "episode": 8,
+          "episodeTitle": "Chapter Eight: The Upside Down",
+          "category": "plot",
+          "severity": "major",
+          "summary": "Joyce Byers and Jim Hopper rescue Will Byers from the Upside Down and revive him.",
+          "keywords": ["will", "byers", "rescued", "saved", "upside down"]
+        },
+        {
+          "id": "st-s1e08-eleven-vanishes",
+          "season": 1,
+          "episode": 8,
+          "episodeTitle": "Chapter Eight: The Upside Down",
+          "category": "character",
+          "severity": "major",
+          "summary": "Eleven vanishes after disintegrating the Demogorgon to protect her friends at Hawkins Middle School.",
+          "keywords": ["eleven", "demogorgon", "vanishes", "disappears", "sacrifice"]
+        },
+        {
+          "id": "st-s2e07-kali-intro",
+          "season": 2,
+          "episode": 7,
+          "episodeTitle": "Chapter Seven: The Lost Sister",
+          "category": "character",
+          "severity": "moderate",
+          "summary": "Eleven tracks down Kali Prasad (Number Eight), another former Hawkins Lab test subject with illusion powers.",
+          "keywords": ["kali", "eight", "008", "lost sister", "chicago", "illusions"]
+        },
+        {
+          "id": "st-s2e08-bob-death",
+          "season": 2,
+          "episode": 8,
+          "episodeTitle": "Chapter Eight: The Mind Flayer",
+          "category": "death",
+          "severity": "major",
+          "summary": "Bob Newby is killed by Demodogs at Hawkins National Laboratory while helping the others escape.",
+          "keywords": ["bob", "newby", "demodogs", "dead", "dies", "death", "killed"]
+        },
+        {
+          "id": "st-s2e09-eleven-closes-gate",
+          "season": 2,
+          "episode": 9,
+          "episodeTitle": "Chapter Nine: The Gate",
+          "category": "plot",
+          "severity": "major",
+          "summary": "Eleven uses her powers to close the main gate to the Upside Down inside Hawkins Lab.",
+          "keywords": ["gate", "closes", "hawkins lab", "mind flayer", "eleven"]
+        },
+        {
+          "id": "st-s3e05-russian-base-found",
+          "season": 3,
+          "episode": 5,
+          "episodeTitle": "Chapter Five: The Flayed",
+          "category": "plot",
+          "severity": "moderate",
+          "summary": "Steve, Robin, Dustin, and Erica descend via the secret mall elevator and discover the underground Soviet base and portal machine.",
+          "keywords": ["starcourt", "elevator", "russian base", "soviet", "scoops troop", "portal machine"]
+        },
+        {
+          "id": "st-s3e06-truth-serum",
+          "season": 3,
+          "episode": 6,
+          "episodeTitle": "Chapter Six: E Pluribus Unum",
+          "category": "plot",
+          "severity": "moderate",
+          "summary": "Steve Harrington and Robin Buckley are captured by Russian guards and injected with truth serum.",
+          "keywords": ["steve", "robin", "truth serum", "interrogation", "captured", "drugged"]
+        },
+        {
+          "id": "st-s3e07-alexei-death",
+          "season": 3,
+          "episode": 7,
+          "episodeTitle": "Chapter Seven: The Bite",
+          "category": "death",
+          "severity": "major",
+          "summary": "Alexei ('Smirnoff') is shot and killed by the Russian assassin Grigori at the Hawkins Independence Day fun fair.",
+          "keywords": ["alexei", "smirnoff", "grigori", "fair", "dead", "dies", "death", "killed"]
+        },
+        {
+          "id": "st-s3e07-robin-comes-out",
+          "season": 3,
+          "episode": 7,
+          "episodeTitle": "Chapter Seven: The Bite",
+          "category": "character",
+          "severity": "moderate",
+          "summary": "Robin Buckley comes out to Steve Harrington during their heart-to-heart at Starcourt Mall, mentioning Tammy Thompson.",
+          "keywords": ["robin", "steve", "tammy thompson", "comes out", "bathroom", "starcourt"]
+        },
+        {
+          "id": "st-s3e08-billy-death",
+          "season": 3,
+          "episode": 8,
+          "episodeTitle": "Chapter Eight: The Battle of Starcourt",
+          "category": "death",
+          "severity": "major",
+          "summary": "Billy Hargrove breaks free from the Mind Flayer's control and dies sacrificing himself to protect Eleven.",
+          "keywords": ["billy", "hargrove", "mind flayer", "sacrifice", "dead", "dies", "death", "killed"]
+        },
+        {
+          "id": "st-s3e08-hopper-presumed-dead",
+          "season": 3,
+          "episode": 8,
+          "episodeTitle": "Chapter Eight: The Battle of Starcourt",
+          "category": "revelation",
+          "severity": "major",
+          "summary": "Jim Hopper apparently dies closing the Russian gate, followed by a post-credits scene in Kamchatka mentioning 'the American'.",
+          "keywords": ["hopper", "dead", "dies", "kamchatka", "the american", "post-credits", "russia"]
+        },
+        {
+          "id": "st-s4e01-chrissy-death",
+          "season": 4,
+          "episode": 1,
+          "episodeTitle": "Chapter One: The Hellfire Club",
+          "category": "death",
+          "severity": "major",
+          "summary": "Chrissy Cunningham becomes Vecna's first on-screen victim inside Eddie Munson's trailer.",
+          "keywords": ["chrissy", "cunningham", "vecna", "eddie", "trailer", "dead", "dies", "death", "killed"]
+        },
+        {
+          "id": "st-s4e01-hopper-alive",
+          "season": 4,
+          "episode": 1,
+          "episodeTitle": "Chapter One: The Hellfire Club",
+          "category": "revelation",
+          "severity": "major",
+          "summary": "Joyce receives a Russian doll with a note confirming Jim Hopper is alive in a Soviet prison camp.",
+          "keywords": ["hopper", "alive", "russia", "prison", "kamchatka", "doll", "note"]
+        },
+        {
+          "id": "st-s4e04-max-escapes-vecna",
+          "season": 4,
+          "episode": 4,
+          "episodeTitle": "Chapter Four: Dear Billy",
+          "category": "plot",
+          "severity": "major",
+          "summary": "Max Mayfield escapes Vecna's mind lair when her friends play her favorite song, 'Running Up That Hill'.",
+          "keywords": ["max", "mayfield", "vecna", "running up that hill", "headphones", "dear billy", "mind lair"]
+        },
+        {
+          "id": "st-s4e07-vecna-henry-creel",
+          "season": 4,
+          "episode": 7,
+          "episodeTitle": "Chapter Seven: The Massacre at Hawkins Lab",
+          "category": "revelation",
+          "severity": "major",
+          "summary": "Vecna is revealed to be Henry Creel (Subject 001), the Hawkins Lab orderly who murdered the other children.",
+          "keywords": ["vecna", "henry creel", "001", "one", "orderly", "massacre", "hawkins lab", "twist"]
+        },
+        {
+          "id": "st-s4e08-brenner-death",
+          "season": 4,
+          "episode": 8,
+          "episodeTitle": "Chapter Eight: Papa",
+          "category": "death",
+          "severity": "major",
+          "summary": "Dr. Martin Brenner ('Papa') is shot and dies at the Nina Project bunker in the desert.",
+          "keywords": ["brenner", "papa", "nina project", "desert", "dead", "dies", "death", "killed"]
+        },
+        {
+          "id": "st-s4e09-eddie-death",
+          "season": 4,
+          "episode": 9,
+          "episodeTitle": "Chapter Nine: The Piggyback",
+          "category": "death",
+          "severity": "major",
+          "summary": "Eddie Munson plays 'Master of Puppets' to distract the demobats and dies in the Upside Down.",
+          "keywords": ["eddie", "munson", "master of puppets", "demobats", "guitar", "dead", "dies", "death", "killed"]
+        }
+      ]
+    }
+  ]
+}
