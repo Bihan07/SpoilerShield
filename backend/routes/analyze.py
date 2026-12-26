@@ -16,11 +16,13 @@ def analyze_text(payload: AnalyzeRequest) -> AnalyzeResponse:
     settings = storage.get_settings()
     result = classifier.classify_text(payload, settings.protectedShows)
 
-    storage.record_activity(
-        text=payload.text,
-        content_type=payload.contentType,
-        subreddit=payload.subreddit,
-        result=result,
-    )
+    # Local Gemini rate-limit refusals are retryable and are not real verdicts.
+    if not result.retryable:
+        storage.record_activity(
+            text=payload.text,
+            content_type=payload.contentType,
+            subreddit=payload.subreddit,
+            result=result,
+        )
 
     return result

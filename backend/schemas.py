@@ -52,6 +52,7 @@ class AnalyzeResponse(BaseModel):
     reason: str
     confidence: float = Field(..., ge=0.0, le=1.0)
     source: AnalysisSource = "mock"
+    retryable: bool = False
 
 
 class ActivityEntry(BaseModel):

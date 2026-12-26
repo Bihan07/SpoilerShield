@@ -15,3 +15,4 @@ backend/state/
 # OS / editor noise
 .DS_Store
 Thumbs.db
+Microsoft/Windows/PowerShell/ModuleAnalysisCache

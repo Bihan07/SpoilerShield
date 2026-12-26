@@ -2,12 +2,15 @@
   const SCANNED_ATTR = "data-spoilershield-scanned";
   const WRAPPED_ATTR = "data-spoilershield-wrapped";
   const BATCH_SIZE = 20;
+  const MAX_PENDING_ANALYSES = 2;
 
   let protectionEnabled = true;
   let protectedShows = [];
   let observer = null;
   let scanScheduled = false;
   const pendingNodes = new Set();
+  const analysisWaitQueue = [];
+  let pendingAnalyses = 0;
   const counts = { posts: 0, comments: 0, flagged: 0 };
   const protectedItems = new Map();
 
@@ -344,21 +347,45 @@
     };
 
     item.ui = createBanner(item);
+    item.payload = {
+      text: data.text,
+      show: matchedShow.show,
+      contentType: data.kind,
+      subreddit: data.subreddit || null
+    };
     wrapped.container.insertBefore(item.ui.banner, wrapped.blurEl);
     protectedItems.set(data.element, item);
     renderProtectionItem(item);
 
     counts.flagged += 1;
+    analysisWaitQueue.push(item);
+    pumpAnalysisSends();
+  }
 
+  function pumpAnalysisSends() {
+    if (!protectionEnabled) {
+      return;
+    }
+
+    while (pendingAnalyses < MAX_PENDING_ANALYSES && analysisWaitQueue.length > 0) {
+      const item = analysisWaitQueue.shift();
+      if (!item.element.isConnected) {
+        protectedItems.delete(item.element);
+        continue;
+      }
+      pendingAnalyses += 1;
+      sendAnalysis(item).finally(() => {
+        pendingAnalyses -= 1;
+        pumpAnalysisSends();
+      });
+    }
+  }
+
+  async function sendAnalysis(item) {
     try {
       const response = await chrome.runtime.sendMessage({
         type: "ANALYZE_TEXT",
-        payload: {
-          text: data.text,
-          show: matchedShow.show,
-          contentType: data.kind,
-          subreddit: data.subreddit || null
-        }
+        payload: item.payload
       });
 
       if (!item.element.isConnected) {
@@ -368,7 +395,7 @@
 
       const result = response?.result;
       if (result) {
-        item.show = result.show || matchedShow.show;
+        item.show = result.show || item.show;
         item.classification = result.classification || "POTENTIAL_SPOILER";
         item.reason = result.reason || "Kept blurred for manual review.";
         item.source = result.source || "fallback";
@@ -589,6 +616,7 @@
     if (enabled) {
       startObserver();
       queueScan(document);
+      pumpAnalysisSends();
     } else {
       stopObserver();
     }

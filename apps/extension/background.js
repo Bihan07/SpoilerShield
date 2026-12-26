@@ -9,6 +9,10 @@ const ALLOWED_CLASSIFICATIONS = new Set([
   "POTENTIAL_SPOILER",
   "MAJOR_SPOILER"
 ]);
+const MAX_ANALYSIS_STARTS_PER_WINDOW = 6;
+const ANALYSIS_START_WINDOW_MS = 60000;
+const MAX_RETRYABLE_RETRIES = 2;
+const RETRY_BACKOFF_MS = [10000, 20000];
 
 async function updateBadge(enabled) {
   try {
@@ -61,7 +65,8 @@ function makeFailClosedResult(show, reason) {
     classification: "POTENTIAL_SPOILER",
     reason,
     confidence: 0,
-    source: "fallback"
+    source: "fallback",
+    retryable: false
   };
 }
 
@@ -92,7 +97,200 @@ function validateAnalyzeResult(data, fallbackShow) {
       ? data.source.trim()
       : "gemini";
 
-  return { show, classification: data.classification, reason, confidence, source };
+  return {
+    show,
+    classification: data.classification,
+    reason,
+    confidence,
+    source,
+    retryable: data.retryable === true
+  };
+}
+
+function delay(ms) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function fingerprintShows(shows) {
+  const rows = (Array.isArray(shows) ? shows : [])
+    .map((item) => ({
+      show: typeof item?.show === "string" ? item.show.trim().toLowerCase() : "",
+      season: Number(item?.season),
+      episode: Number(item?.episode)
+    }))
+    .filter((item) => item.show)
+    .sort(
+      (a, b) =>
+        a.show.localeCompare(b.show) || a.season - b.season || a.episode - b.episode
+    );
+  return JSON.stringify(rows);
+}
+
+let progressFingerprint = null;
+let progressGeneration = 0;
+const analysisQueue = [];
+const dedupeInFlight = new Map();
+const dedupeResults = new Map();
+const analysisStartTimestamps = [];
+let analysisActive = false;
+
+function noteProtectedShows(shows, initial = false) {
+  const next = fingerprintShows(shows);
+  if (progressFingerprint === null) {
+    progressFingerprint = next;
+    return;
+  }
+  if (initial || next === progressFingerprint) {
+    return;
+  }
+  progressFingerprint = next;
+  progressGeneration += 1;
+  dedupeResults.clear();
+  dedupeInFlight.clear();
+  console.log("[SpoilerShield] Viewing progress changed. Cleared analysis dedupe cache.");
+}
+
+function analysisDedupeKey(body) {
+  const text = body.text.replace(/\s+/g, " ").trim().toLowerCase();
+  const show = (body.show || "").trim().toLowerCase();
+  const contentType = body.contentType === "comment" ? "comment" : "post";
+  const subreddit = (body.subreddit || "").trim().toLowerCase();
+  return JSON.stringify([text, show, contentType, subreddit]);
+}
+
+function prepareAnalyzeBody(payload) {
+  const rawText = typeof payload?.text === "string" ? payload.text.trim() : "";
+  const show =
+    typeof payload?.show === "string" && payload.show.trim()
+      ? payload.show.trim()
+      : null;
+  const contentType = payload?.contentType === "comment" ? "comment" : "post";
+  const subreddit =
+    typeof payload?.subreddit === "string" && payload.subreddit.trim()
+      ? payload.subreddit.trim().slice(0, 100)
+      : null;
+
+  if (!rawText) {
+    return {
+      ok: false,
+      result: makeFailClosedResult(show, "No text available to check. Kept blurred for review.")
+    };
+  }
+
+  return {
+    ok: true,
+    body: {
+      text: rawText.slice(0, MAX_TEXT_LENGTH),
+      show,
+      contentType,
+      subreddit
+    }
+  };
+}
+
+async function waitForAnalysisStartSlot() {
+  while (true) {
+    const now = Date.now();
+    while (
+      analysisStartTimestamps.length > 0 &&
+      now - analysisStartTimestamps[0] >= ANALYSIS_START_WINDOW_MS
+    ) {
+      analysisStartTimestamps.shift();
+    }
+    if (analysisStartTimestamps.length < MAX_ANALYSIS_STARTS_PER_WINDOW) {
+      return;
+    }
+    const oldest = analysisStartTimestamps[0];
+    const waitMs = Math.max(ANALYSIS_START_WINDOW_MS - (now - oldest) + 25, 25);
+    await delay(waitMs);
+  }
+}
+
+function pumpAnalysisQueue() {
+  if (analysisActive || analysisQueue.length === 0) {
+    return;
+  }
+  const job = analysisQueue.shift();
+  analysisActive = true;
+  runAnalysisJob(job).finally(() => {
+    analysisActive = false;
+    pumpAnalysisQueue();
+  });
+}
+
+async function runAnalysisJob(job) {
+  let outcome;
+  try {
+    let attempt = 0;
+    while (true) {
+      await waitForAnalysisStartSlot();
+      analysisStartTimestamps.push(Date.now());
+      outcome = await analyzeWithBackend(job.body);
+      const retryable = outcome?.result?.retryable === true;
+      if (!retryable || attempt >= MAX_RETRYABLE_RETRIES) {
+        break;
+      }
+      attempt += 1;
+      console.warn(
+        `[SpoilerShield] Gemini rate limit. Retry ${attempt}/${MAX_RETRYABLE_RETRIES} after ${RETRY_BACKOFF_MS[attempt - 1]}ms.`
+      );
+      await delay(RETRY_BACKOFF_MS[attempt - 1]);
+    }
+
+    if (job.generation === progressGeneration && outcome?.result?.retryable !== true) {
+      dedupeResults.set(job.key, outcome);
+    }
+    job.resolve(outcome);
+  } catch (error) {
+    console.error("[SpoilerShield] Analysis queue job failed:", error);
+    job.resolve({
+      ok: false,
+      result: makeFailClosedResult(
+        job.body?.show,
+        "Backend unavailable or returned an error. Kept blurred for manual review."
+      )
+    });
+  } finally {
+    if (dedupeInFlight.get(job.key) === job.promise) {
+      dedupeInFlight.delete(job.key);
+    }
+  }
+}
+
+function scheduleAnalysis(payload) {
+  const prepared = prepareAnalyzeBody(payload);
+  if (!prepared.ok) {
+    return Promise.resolve(prepared);
+  }
+
+  const key = analysisDedupeKey(prepared.body);
+  const cached = dedupeResults.get(key);
+  if (cached) {
+    return Promise.resolve(cached);
+  }
+
+  const existing = dedupeInFlight.get(key);
+  if (existing) {
+    return existing;
+  }
+
+  let resolve;
+  const promise = new Promise((res) => {
+    resolve = res;
+  });
+  const job = {
+    key,
+    body: prepared.body,
+    generation: progressGeneration,
+    promise,
+    resolve
+  };
+  dedupeInFlight.set(key, promise);
+  analysisQueue.push(job);
+  pumpAnalysisQueue();
+  return promise;
 }
 
 async function getProtectedShows(forceRefresh = false) {
@@ -155,32 +353,8 @@ async function getProtectedShows(forceRefresh = false) {
   }
 }
 
-async function analyzeWithBackend(payload) {
-  const rawText = typeof payload?.text === "string" ? payload.text.trim() : "";
-  const show =
-    typeof payload?.show === "string" && payload.show.trim()
-      ? payload.show.trim()
-      : null;
-  const contentType = payload?.contentType === "comment" ? "comment" : "post";
-  const subreddit =
-    typeof payload?.subreddit === "string" && payload.subreddit.trim()
-      ? payload.subreddit.trim().slice(0, 100)
-      : null;
-
-  if (!rawText) {
-    return {
-      ok: false,
-      result: makeFailClosedResult(show, "No text available to check. Kept blurred for review.")
-    };
-  }
-
-  const body = {
-    text: rawText.slice(0, MAX_TEXT_LENGTH),
-    show,
-    contentType,
-    subreddit
-  };
-
+async function analyzeWithBackend(body) {
+  const show = body.show;
   try {
     const response = await fetchWithTimeout(`${API_BASE_URL}/analyze`, {
       method: "POST",
@@ -299,7 +473,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       if (message?.type === "ANALYZE_TEXT") {
-        const result = await analyzeWithBackend(message.payload);
+        const result = await scheduleAnalysis(message.payload);
         sendResponse(result);
         return;
       }
@@ -318,4 +492,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   })();
 
   return true;
+});
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== "local" || !changes.cachedProtectedShows) {
+    return;
+  }
+  noteProtectedShows(changes.cachedProtectedShows.newValue);
+});
+
+chrome.storage.local.get("cachedProtectedShows").then((stored) => {
+  noteProtectedShows(stored.cachedProtectedShows, true);
+}).catch((error) => {
+  console.warn("[SpoilerShield] Could not read cached shows for dedupe:", error);
 });

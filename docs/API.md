@@ -94,7 +94,9 @@ Returns the saved settings payload matching the exact same structure.
 
 Analyzes a piece of Reddit post or comment text against the user's saved viewing progress and records an entry in recent activity.
 
-> **Milestone 5–7 status:** Supports Gemini AI classification (`CLASSIFIER_MODE=gemini`, default) enriched with verified episode-aware reference data from `data/spoiler_reference_data.json` (currently *Stranger Things* Seasons 1–4), local mock rules (`CLASSIFIER_MODE=mock`), viewing-progress- and reference-fingerprint-aware in-memory caching (`"source": "cache"`), and fail-closed fallback (`"source": "fallback"` returning `POTENTIAL_SPOILER` on any error, timeout, missing key, or rate limit).
+A local Gemini per-minute refusal is the exception: it still returns HTTP 200 and `POTENTIAL_SPOILER`, and it also sets `retryable` to `true`. That response is not written to activity history, because it is a queue signal rather than a spoiler verdict. Missing API keys, timeouts, invalid classifier mode, and other failures keep `retryable` at `false` and are still recorded.
+
+> **Milestone 5–7 status:** Supports Gemini AI classification (`CLASSIFIER_MODE=gemini`, default) enriched with verified episode-aware reference data from `data/spoiler_reference_data.json` (currently *Stranger Things* Seasons 1–4), local mock rules (`CLASSIFIER_MODE=mock`), viewing-progress- and reference-fingerprint-aware in-memory caching (`"source": "cache"`), and fail-closed fallback (`"source": "fallback"` returning `POTENTIAL_SPOILER` on any error, timeout, missing key, or rate limit). The local rate-limit fallback is the only case with `"retryable": true`.
 
 **Request Body**
 ```json
@@ -120,7 +122,8 @@ Analyzes a piece of Reddit post or comment text against the user's saved viewing
   "classification": "MAJOR_SPOILER",
   "reason": "Mock check: mentions Season 4, which is beyond your progress (Season 3, Episode 5).",
   "confidence": 0.88,
-  "source": "mock"
+  "source": "mock",
+  "retryable": false
 }
 ```
 
@@ -131,6 +134,7 @@ Analyzes a piece of Reddit post or comment text against the user's saved viewing
 | `reason` | string | Short human-readable explanation |
 | `confidence` | number (`0.0`–`1.0`) | Confidence score |
 | `source` | `"mock"` \| `"gemini"` \| `"cache"` \| `"fallback"` | Which classifier produced the result |
+| `retryable` | boolean (optional, default `false`) | `true` only when the backend's local Gemini per-minute limiter refused the call before contacting Gemini. Older clients can ignore this field and still fail closed on `POTENTIAL_SPOILER`. |
 
 ---
 

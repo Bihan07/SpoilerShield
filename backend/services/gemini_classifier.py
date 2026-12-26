@@ -101,14 +101,19 @@ def _get_config() -> dict[str, Any]:
     }
 
 
-def _fail_closed(show: str, reason: str) -> AnalyzeResponse:
-    """Always fail closed to POTENTIAL_SPOILER so suspicious content stays blurred."""
+def _fail_closed(show: str, reason: str, *, retryable: bool = False) -> AnalyzeResponse:
+    """Always fail closed to POTENTIAL_SPOILER so suspicious content stays blurred.
+
+    retryable is true only for the local per-minute Gemini slot refusal. Other
+    failures stay final so callers do not retry missing keys, timeouts, or bad modes.
+    """
     return AnalyzeResponse(
         show=show,
         classification="POTENTIAL_SPOILER",
         reason=reason,
         confidence=0.0,
         source="fallback",
+        retryable=retryable,
     )
 
 
@@ -331,6 +336,7 @@ def classify_with_gemini(
         return _fail_closed(
             target.show,
             "AI rate limit reached (protecting free API quota). Kept blurred for manual review.",
+            retryable=True,
         )
 
     try:
