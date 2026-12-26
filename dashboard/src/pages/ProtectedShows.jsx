@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Info, Plus, Search, Tv, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CheckCircle2, Info, Plus, RefreshCw, Search, Tv, X } from 'lucide-react'
 import ShowCard from '../components/ShowCard'
 import AddShowModal from '../components/AddShowModal'
 import EditProgressModal from '../components/EditProgressModal'
@@ -7,8 +7,9 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import { useToast } from '../components/ToastProvider'
 import { getSettings, isMockMode, saveSettings } from '../services/api'
 
-function ProtectedShows({ onSettingsSync }) {
-  const [settings, setSettings] = useState(null)
+function ProtectedShows({ onShowsSync }) {
+  const [protectedShows, setProtectedShows] = useState([])
+  const [hasLoaded, setHasLoaded] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
@@ -19,40 +20,44 @@ function ProtectedShows({ onSettingsSync }) {
   const [feedback, setFeedback] = useState('')
   const { showToast } = useToast()
 
-  useEffect(() => {
-    let isMounted = true
-
-    async function loadShows() {
+  const loadShows = useCallback(
+    async (isCancelled = () => false) => {
       try {
         setIsLoading(true)
         setError('')
         const data = await getSettings()
-        if (!isMounted) return
-        setSettings(data)
-        onSettingsSync?.(data)
+        if (isCancelled()) return
+        const shows = Array.isArray(data?.protectedShows)
+          ? data.protectedShows
+          : []
+        setProtectedShows(shows)
+        setHasLoaded(true)
+        onShowsSync?.(shows)
       } catch (err) {
-        if (!isMounted) return
+        if (isCancelled()) return
         setError(err.message || 'Could not load protected shows.')
       } finally {
-        if (isMounted) {
+        if (!isCancelled()) {
           setIsLoading(false)
         }
       }
-    }
+    },
+    [onShowsSync],
+  )
 
-    loadShows()
+  useEffect(() => {
+    let cancelled = false
+    loadShows(() => cancelled)
     return () => {
-      isMounted = false
+      cancelled = true
     }
-  }, [onSettingsSync])
+  }, [loadShows])
 
   useEffect(() => {
     if (!feedback) return
     const timer = setTimeout(() => setFeedback(''), 3500)
     return () => clearTimeout(timer)
   }, [feedback])
-
-  const protectedShows = settings?.protectedShows ?? []
 
   const filteredShows = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
@@ -63,18 +68,15 @@ function ProtectedShows({ onSettingsSync }) {
   }, [protectedShows, searchQuery])
 
   const handleAddShow = async (newShow) => {
-    if (!settings) return
-
     setIsSaving(true)
     setError('')
     try {
-      const nextSettings = {
-        ...settings,
+      // Full-replacement POST /settings payload strictly matching backend contract
+      const updated = await saveSettings({
         protectedShows: [...protectedShows, newShow],
-      }
-      const updated = await saveSettings(nextSettings)
-      setSettings(updated)
-      onSettingsSync?.(updated)
+      })
+      setProtectedShows(updated.protectedShows)
+      onShowsSync?.(updated.protectedShows)
       setIsAddModalOpen(false)
       const message = `Added "${newShow.show}" (S${newShow.season} E${newShow.episode}) to your protected list.`
       setFeedback(message)
@@ -85,21 +87,15 @@ function ProtectedShows({ onSettingsSync }) {
   }
 
   const handleSaveProgress = async (updatedShow) => {
-    if (!settings) return
-
     setIsSaving(true)
     setError('')
     try {
       const nextShows = protectedShows.map((item) =>
         item.show === updatedShow.show ? updatedShow : item,
       )
-      const nextSettings = {
-        ...settings,
-        protectedShows: nextShows,
-      }
-      const updated = await saveSettings(nextSettings)
-      setSettings(updated)
-      onSettingsSync?.(updated)
+      const updated = await saveSettings({ protectedShows: nextShows })
+      setProtectedShows(updated.protectedShows)
+      onShowsSync?.(updated.protectedShows)
       setShowToEdit(null)
       const message = `Updated "${updatedShow.show}" progress to S${updatedShow.season} E${updatedShow.episode}.`
       setFeedback(message)
@@ -110,7 +106,7 @@ function ProtectedShows({ onSettingsSync }) {
   }
 
   const handleConfirmRemove = async () => {
-    if (!settings || !showToRemove) return
+    if (!showToRemove) return
 
     setIsSaving(true)
     setError('')
@@ -118,14 +114,10 @@ function ProtectedShows({ onSettingsSync }) {
       const nextShows = protectedShows.filter(
         (item) => item.show !== showToRemove.show,
       )
-      const nextSettings = {
-        ...settings,
-        protectedShows: nextShows,
-      }
-      const updated = await saveSettings(nextSettings)
+      const updated = await saveSettings({ protectedShows: nextShows })
       const removedName = showToRemove.show
-      setSettings(updated)
-      onSettingsSync?.(updated)
+      setProtectedShows(updated.protectedShows)
+      onShowsSync?.(updated.protectedShows)
       setShowToRemove(null)
       const message = `Removed "${removedName}" from your protected list.`
       setFeedback(message)
@@ -154,8 +146,12 @@ function ProtectedShows({ onSettingsSync }) {
                 Your Protected Watchlist
               </h2>
               <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-500">
-                Track the latest season and episode you have watched. Spoilers past
-                that episode (inclusive) will be flagged while you browse Reddit.
+                Track the latest season and episode you have watched. Changes save
+                as a complete list through{' '}
+                <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700">
+                  POST /settings
+                </code>
+                .
               </p>
             </div>
           </div>
@@ -169,7 +165,7 @@ function ProtectedShows({ onSettingsSync }) {
             )}
             <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700">
               <span className="tabular-nums">
-                {isLoading ? '—' : protectedShows.length}
+                {isLoading || !hasLoaded ? '—' : protectedShows.length}
               </span>
               <span className="font-medium">
                 {protectedShows.length === 1 ? 'show protected' : 'shows protected'}
@@ -192,7 +188,7 @@ function ProtectedShows({ onSettingsSync }) {
             onChange={(event) => setSearchQuery(event.target.value)}
             placeholder="Search protected shows..."
             aria-label="Search protected shows"
-            disabled={isLoading}
+            disabled={isLoading || !hasLoaded}
             className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pr-10 pl-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-60"
           />
           {searchQuery && (
@@ -210,7 +206,7 @@ function ProtectedShows({ onSettingsSync }) {
         <button
           type="button"
           onClick={() => setIsAddModalOpen(true)}
-          disabled={isLoading || !settings}
+          disabled={isLoading || !hasLoaded}
           className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-700 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:from-indigo-800 hover:to-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Plus className="h-4 w-4" strokeWidth={2.2} />
@@ -242,9 +238,17 @@ function ProtectedShows({ onSettingsSync }) {
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+          className="flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 sm:flex-row sm:items-center sm:justify-between"
         >
-          {error}
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => loadShows()}
+            className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100/60"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Retry</span>
+          </button>
         </div>
       )}
 
@@ -267,6 +271,23 @@ function ProtectedShows({ onSettingsSync }) {
             </div>
           ))}
         </div>
+      ) : !hasLoaded ? (
+        <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-rose-200 bg-white px-6 py-14 text-center">
+          <p className="text-sm font-semibold text-slate-900">
+            Could not load protected shows
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Verify the FastAPI server is running and click Retry.
+          </p>
+          <button
+            type="button"
+            onClick={() => loadShows()}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Retry</span>
+          </button>
+        </section>
       ) : protectedShows.length === 0 ? (
         <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200/70">

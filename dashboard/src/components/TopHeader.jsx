@@ -1,7 +1,42 @@
-import { Info, Menu, ShieldCheck, ShieldOff } from 'lucide-react'
-import { isMockMode } from '../services/api'
+import { Info, Menu, Server, ServerOff, ShieldCheck, ShieldOff } from 'lucide-react'
 
-function TopHeader({ title, subtitle, onOpenMenu, protectionEnabled = true }) {
+const BACKEND_BADGES = {
+  mock: {
+    label: 'Mock Mode',
+    classes: 'border-amber-200/80 bg-amber-50 text-amber-800',
+    icon: Info,
+    iconClass: 'text-amber-600',
+  },
+  connected: {
+    label: 'Backend Connected',
+    classes: 'border-emerald-200/80 bg-emerald-50 text-emerald-700',
+    icon: Server,
+    iconClass: 'text-emerald-600',
+  },
+  unavailable: {
+    label: 'Backend Unavailable',
+    classes: 'border-rose-200/80 bg-rose-50 text-rose-700',
+    icon: ServerOff,
+    iconClass: 'text-rose-600',
+  },
+  checking: {
+    label: 'Checking API…',
+    classes: 'border-slate-200 bg-slate-50 text-slate-600',
+    icon: Server,
+    iconClass: 'text-slate-400',
+  },
+}
+
+function TopHeader({
+  title,
+  subtitle,
+  onOpenMenu,
+  protectionEnabled = true,
+  backendStatus = 'mock',
+}) {
+  const badge = BACKEND_BADGES[backendStatus] ?? BACKEND_BADGES.mock
+  const BadgeIcon = badge.icon
+
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
       <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8 lg:py-4">
@@ -26,12 +61,12 @@ function TopHeader({ title, subtitle, onOpenMenu, protectionEnabled = true }) {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          {isMockMode && (
-            <span className="hidden items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800 md:inline-flex">
-              <Info className="h-3.5 w-3.5 text-amber-600" strokeWidth={2} />
-              <span>Sample Data</span>
-            </span>
-          )}
+          <span
+            className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium md:inline-flex ${badge.classes}`}
+          >
+            <BadgeIcon className={`h-3.5 w-3.5 ${badge.iconClass}`} strokeWidth={2} />
+            <span>{badge.label}</span>
+          </span>
 
           <div
             className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${

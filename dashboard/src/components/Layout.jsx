@@ -3,7 +3,13 @@ import Sidebar from './Sidebar'
 import TopHeader from './TopHeader'
 import { NAV_ITEMS } from '../config/navigation'
 
-function Layout({ activeSection, onSelectSection, protectionStatus, children }) {
+function Layout({
+  activeSection,
+  onSelectSection,
+  protectionStatus,
+  onRetryHealth,
+  children,
+}) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
   const currentNavItem =
@@ -42,6 +48,7 @@ function Layout({ activeSection, onSelectSection, protectionStatus, children }) 
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
         protectionStatus={protectionStatus}
+        onRetryHealth={onRetryHealth}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -50,6 +57,7 @@ function Layout({ activeSection, onSelectSection, protectionStatus, children }) 
           subtitle={currentNavItem.subtitle}
           onOpenMenu={() => setIsMobileMenuOpen(true)}
           protectionEnabled={protectionStatus?.protectionEnabled ?? true}
+          backendStatus={protectionStatus?.backendStatus ?? 'mock'}
         />
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">

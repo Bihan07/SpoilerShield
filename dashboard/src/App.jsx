@@ -6,7 +6,8 @@ import ProtectedShows from './pages/ProtectedShows'
 import ProtectionSettings from './pages/ProtectionSettings'
 import ActivityHistory from './pages/ActivityHistory'
 import DetectionLab from './pages/DetectionLab'
-import { getSettings } from './services/api'
+import { getHealth, getSettings, isMockMode } from './services/api'
+import { getLocalPreferences } from './services/preferences'
 
 const SECTION_PAGES = {
   overview: Overview,
@@ -18,43 +19,86 @@ const SECTION_PAGES = {
 
 function App() {
   const [activeSection, setActiveSection] = useState('overview')
-  const [protectionStatus, setProtectionStatus] = useState({
-    protectionEnabled: true,
-    redditEnabled: true,
-    showCount: null,
-  })
+  const [preferences, setPreferences] = useState(() => getLocalPreferences())
+  const [showCount, setShowCount] = useState(null)
+  const [backendStatus, setBackendStatus] = useState(
+    isMockMode ? 'mock' : 'checking',
+  )
 
-  const syncSettingsSummary = useCallback((settingsData) => {
-    if (!settingsData) return
-    setProtectionStatus({
-      protectionEnabled: Boolean(settingsData.protectionEnabled),
-      redditEnabled: Boolean(settingsData.redditEnabled),
-      showCount: Array.isArray(settingsData.protectedShows)
-        ? settingsData.protectedShows.length
-        : 0,
-    })
+  const syncShowsSummary = useCallback((showsOrSettings) => {
+    if (Array.isArray(showsOrSettings)) {
+      setShowCount(showsOrSettings.length)
+      return
+    }
+    if (Array.isArray(showsOrSettings?.protectedShows)) {
+      setShowCount(showsOrSettings.protectedShows.length)
+    }
+  }, [])
+
+  const syncPreferencesSummary = useCallback((nextPreferences) => {
+    if (!nextPreferences) return
+    setPreferences(nextPreferences)
+  }, [])
+
+  const checkBackendHealth = useCallback(async () => {
+    if (isMockMode) {
+      setBackendStatus('mock')
+      return
+    }
+    setBackendStatus('checking')
+    try {
+      await getHealth()
+      setBackendStatus('connected')
+    } catch {
+      setBackendStatus('unavailable')
+    }
   }, [])
 
   useEffect(() => {
     let isMounted = true
 
-    async function loadSummary() {
+    async function loadInitialShellState() {
       try {
-        const data = await getSettings()
+        const [healthResult, settingsResult] = await Promise.allSettled([
+          getHealth(),
+          getSettings(),
+        ])
+
         if (!isMounted) return
-        syncSettingsSummary(data)
+
+        if (isMockMode) {
+          setBackendStatus('mock')
+        } else if (healthResult.status === 'fulfilled') {
+          setBackendStatus('connected')
+        } else {
+          setBackendStatus('unavailable')
+        }
+
+        if (settingsResult.status === 'fulfilled') {
+          syncShowsSummary(settingsResult.value)
+        }
       } catch {
-        // Individual pages handle and display detailed fetch errors
+        if (isMounted && !isMockMode) {
+          setBackendStatus('unavailable')
+        }
       }
     }
 
-    loadSummary()
+    loadInitialShellState()
     return () => {
       isMounted = false
     }
-  }, [syncSettingsSummary])
+  }, [syncShowsSummary])
 
   const ActivePage = SECTION_PAGES[activeSection] ?? Overview
+
+  const protectionStatus = {
+    protectionEnabled: preferences.protectionEnabled,
+    redditEnabled: preferences.redditEnabled,
+    sensitivity: preferences.sensitivity,
+    showCount,
+    backendStatus,
+  }
 
   return (
     <ToastProvider>
@@ -62,10 +106,14 @@ function App() {
         activeSection={activeSection}
         onSelectSection={setActiveSection}
         protectionStatus={protectionStatus}
+        onRetryHealth={checkBackendHealth}
       >
         <ActivePage
           onNavigate={setActiveSection}
-          onSettingsSync={syncSettingsSummary}
+          onShowsSync={syncShowsSummary}
+          onPreferencesSync={syncPreferencesSummary}
+          backendStatus={backendStatus}
+          onRetryHealth={checkBackendHealth}
         />
       </Layout>
     </ToastProvider>

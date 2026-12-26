@@ -20,28 +20,48 @@ const RESULT_HEADER_STYLES = {
     wrap: 'border-emerald-200/80 bg-emerald-50/70',
     icon: CheckCircle2,
     iconClass: 'text-emerald-600',
+    bar: 'bg-emerald-500',
     title: 'No spoiler detected',
   },
   'Potential Spoiler': {
     wrap: 'border-amber-200/80 bg-amber-50/70',
     icon: AlertTriangle,
     iconClass: 'text-amber-600',
+    bar: 'bg-amber-400',
     title: 'Potential spoiler flagged',
   },
   'Major Spoiler': {
     wrap: 'border-rose-200/80 bg-rose-50/70',
     icon: ShieldAlert,
     iconClass: 'text-rose-600',
+    bar: 'bg-rose-500',
     title: 'Major spoiler flagged',
   },
 }
 
-function DetectionLab({ onSettingsSync }) {
+function formatConfidencePercent(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null
+  const normalized = value <= 1 ? value * 100 : value
+  return Math.round(Math.max(0, Math.min(100, normalized)))
+}
+
+function formatSourceLabel(source) {
+  if (!source) return null
+  const lower = source.toLowerCase()
+  if (lower === 'gemini') return 'Gemini'
+  if (lower === 'mock') return 'Mock'
+  if (lower === 'fallback') return 'Fallback'
+  return source
+}
+
+function DetectionLab({ onShowsSync }) {
   const [protectedShows, setProtectedShows] = useState([])
   const [isLoadingShows, setIsLoadingShows] = useState(true)
   const [loadError, setLoadError] = useState('')
 
   const [selectedShowName, setSelectedShowName] = useState('')
+  const [contentType, setContentType] = useState('post')
+  const [subreddit, setSubreddit] = useState('')
   const [sampleText, setSampleText] = useState('')
   const [validationErrors, setValidationErrors] = useState({})
 
@@ -66,7 +86,7 @@ function DetectionLab({ onSettingsSync }) {
         if (shows.length > 0) {
           setSelectedShowName(shows[0].show)
         }
-        onSettingsSync?.(data)
+        onShowsSync?.(shows)
       } catch (err) {
         if (!isMounted) return
         setLoadError(err.message || 'Could not load protected shows.')
@@ -81,7 +101,7 @@ function DetectionLab({ onSettingsSync }) {
     return () => {
       isMounted = false
     }
-  }, [onSettingsSync])
+  }, [onShowsSync])
 
   const selectedShow =
     protectedShows.find((item) => item.show === selectedShowName) ?? null
@@ -114,13 +134,15 @@ function DetectionLab({ onSettingsSync }) {
       const response = await analyzeText({
         text: trimmedText,
         show: selectedShow.show,
-        season: selectedShow.season,
-        episode: selectedShow.episode,
+        contentType,
+        subreddit: subreddit.trim(),
       })
       setResult({
         ...response,
         analyzedShow: selectedShow.show,
         analyzedProgress: `S${selectedShow.season} E${selectedShow.episode}`,
+        analyzedContentType: contentType,
+        analyzedSubreddit: subreddit.trim(),
       })
     } catch (err) {
       const message = err.message || 'Analysis failed. Please try again.'
@@ -138,6 +160,8 @@ function DetectionLab({ onSettingsSync }) {
 
   const handleClear = () => {
     setSampleText('')
+    setSubreddit('')
+    setContentType('post')
     setValidationErrors({})
     setAnalyzeError('')
     setResult(null)
@@ -145,6 +169,8 @@ function DetectionLab({ onSettingsSync }) {
 
   const canClear =
     sampleText.length > 0 ||
+    subreddit.length > 0 ||
+    contentType !== 'post' ||
     result !== null ||
     Boolean(analyzeError) ||
     Object.keys(validationErrors).length > 0
@@ -154,10 +180,13 @@ function DetectionLab({ onSettingsSync }) {
         wrap: 'border-slate-200 bg-slate-50',
         icon: ScanSearch,
         iconClass: 'text-slate-600',
+        bar: 'bg-indigo-600',
         title: 'Analysis complete',
       }
     : null
   const ResultHeaderIcon = resultHeader?.icon
+  const confidencePct = result ? formatConfidencePercent(result.confidence) : null
+  const sourceLabel = result ? formatSourceLabel(result.source) : null
 
   return (
     <div className="space-y-6">
@@ -182,9 +211,8 @@ function DetectionLab({ onSettingsSync }) {
                 </code>
               </div>
               <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-500">
-                Inspect sample Reddit text against your saved episode progress.
-                Built to connect directly to the FastAPI Gemini backend once
-                available.
+                Inspect sample Reddit posts or comments against your saved episode
+                progress via the FastAPI analysis endpoint.
               </p>
             </div>
           </div>
@@ -221,7 +249,7 @@ function DetectionLab({ onSettingsSync }) {
                 Analysis Workspace
               </h3>
               <p className="mt-0.5 text-xs text-slate-500">
-                Select a protected show and paste sample text to inspect.
+                Select a protected show, content type, and paste sample text.
               </p>
             </div>
             {selectedShow && (
@@ -231,7 +259,7 @@ function DetectionLab({ onSettingsSync }) {
             )}
           </div>
 
-          <div className="mt-5 space-y-5">
+          <div className="mt-5 space-y-4">
             {/* Protected Show Selector */}
             <div>
               <label
@@ -286,6 +314,47 @@ function DetectionLab({ onSettingsSync }) {
               )}
             </div>
 
+            {/* Content Type + Optional Subreddit */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="lab-content-type"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  Content Type
+                </label>
+                <select
+                  id="lab-content-type"
+                  value={contentType}
+                  onChange={(event) => setContentType(event.target.value)}
+                  disabled={isAnalyzing}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm font-medium text-slate-900 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-60"
+                >
+                  <option value="post">Post</option>
+                  <option value="comment">Comment</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="lab-subreddit"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  Subreddit{' '}
+                  <span className="font-normal text-slate-400">(optional)</span>
+                </label>
+                <input
+                  id="lab-subreddit"
+                  type="text"
+                  value={subreddit}
+                  onChange={(event) => setSubreddit(event.target.value)}
+                  disabled={isAnalyzing}
+                  placeholder="e.g. r/StrangerThings"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:opacity-60"
+                />
+              </div>
+            </div>
+
             {/* Sample Textarea */}
             <div>
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
@@ -293,7 +362,7 @@ function DetectionLab({ onSettingsSync }) {
                   htmlFor="lab-sample-text"
                   className="text-xs font-semibold text-slate-700"
                 >
-                  Sample Reddit Post or Comment
+                  Sample Reddit Text
                 </label>
                 <div className="tabular-nums flex items-center gap-2.5 text-[11px] text-slate-400">
                   <span>{wordCount} words</span>
@@ -303,7 +372,7 @@ function DetectionLab({ onSettingsSync }) {
               </div>
               <textarea
                 id="lab-sample-text"
-                rows={8}
+                rows={7}
                 value={sampleText}
                 onChange={(event) => {
                   setSampleText(event.target.value)
@@ -316,7 +385,7 @@ function DetectionLab({ onSettingsSync }) {
                   }
                 }}
                 disabled={isAnalyzing}
-                placeholder="Paste a sample Reddit post or comment here to test the analysis flow..."
+                placeholder="Paste a sample Reddit post or comment here to test classification..."
                 aria-invalid={Boolean(validationErrors.text)}
                 className={`w-full resize-y rounded-xl border bg-slate-50/50 px-4 py-3.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 disabled:opacity-60 ${
                   validationErrors.text
@@ -466,35 +535,66 @@ function DetectionLab({ onSettingsSync }) {
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                           Protected Show Context
                         </p>
-                        <p className="mt-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
-                          <span>{result.show || result.analyzedShow}</span>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-slate-900">
+                            {result.show || result.analyzedShow}
+                          </span>
                           {result.analyzedProgress && (
                             <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                               {result.analyzedProgress}
                             </span>
                           )}
-                        </p>
+                          {result.analyzedContentType && (
+                            <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium capitalize text-indigo-700">
+                              {result.analyzedContentType}
+                            </span>
+                          )}
+                          {result.analyzedSubreddit && (
+                            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                              {result.analyzedSubreddit}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     )}
 
-                    {result.confidence !== null &&
-                      result.confidence !== undefined && (
-                        <div className="py-3.5">
-                          <div className="flex items-center justify-between">
-                            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                              Confidence
-                            </p>
-                            <span className="tabular-nums font-semibold text-slate-900">
-                              {result.confidence}
-                            </span>
-                          </div>
+                    {confidencePct !== null && (
+                      <div className="py-3.5">
+                        <div className="flex items-center justify-between">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            Confidence
+                          </p>
+                          <span className="tabular-nums text-sm font-semibold text-slate-900">
+                            {confidencePct}%
+                          </span>
                         </div>
-                      )}
+                        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${resultHeader.bar}`}
+                            style={{ width: `${confidencePct}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {sourceLabel && (
+                      <div className="py-3.5">
+                        <div className="flex items-center justify-between">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            Source
+                          </p>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 ring-1 ring-violet-200/70">
+                            <Sparkles className="h-3 w-3" aria-hidden="true" />
+                            <span>{sourceLabel}</span>
+                          </span>
+                        </div>
+                      </div>
+                    )}
 
                     {result.reason && (
                       <div className="pt-3.5">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                          Response Note
+                          Reason
                         </p>
                         <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
                           {result.reason}

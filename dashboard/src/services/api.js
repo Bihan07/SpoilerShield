@@ -1,139 +1,352 @@
 /**
  * Backend-ready API service layer for SpoilerShield.
  *
- * Agreed FastAPI endpoints (do not rename or invent new ones):
- * - GET  /settings
- * - POST /settings
- * - POST /analyze
- * - GET  /activity
+ * FastAPI endpoints:
+ * - GET  /health     Backend service health
+ * - GET  /settings   Returns { protectedShows: [{ show, season, episode }] }
+ * - POST /settings   Full replacement of { protectedShows: [...] }
+ * - GET  /activity   Returns { activity: [...], total: number }
+ * - POST /analyze    Accepts { text, show, contentType, subreddit }
  *
  * Environment variables (configure in dashboard/.env):
  * - VITE_API_BASE_URL   Base URL of the FastAPI server (default: http://localhost:8000)
- * - VITE_USE_MOCK_API   "true" to use centralized sample data, "false" to call the real API
+ * - VITE_USE_MOCK_API   "true" for sample data, "false" for live FastAPI calls
+ *
+ * Note: UI-only preferences (`protectionEnabled`, `sensitivity`, `redditEnabled`,
+ * `blurPotentialSpoilers`) live in src/services/preferences.js (localStorage) and
+ * are NEVER sent to FastAPI.
  */
 
 import {
   MOCK_ACTIVITY,
   MOCK_DASHBOARD_STATS,
+  MOCK_PROTECTED_SHOWS,
   MOCK_PROTECTION_STATUS,
-  MOCK_SETTINGS,
 } from '../data/mockData'
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
 ).replace(/\/+$/, '')
 
+const REQUEST_TIMEOUT_MS = 12000
+
 // Defaults to mock mode unless VITE_USE_MOCK_API is explicitly set to "false".
 export const isMockMode = import.meta.env.VITE_USE_MOCK_API !== 'false'
 
-// In-memory mock copy so updates during a browser session do not mutate imported constants.
-let mockSettingsStore = {
-  ...MOCK_SETTINGS,
-  protectedShows: MOCK_SETTINGS.protectedShows.map((item) => ({ ...item })),
+// In-memory mock copy for `protectedShows` so changes persist across navigation in mock mode.
+let mockProtectedShowsStore = MOCK_PROTECTED_SHOWS.protectedShows.map((item) => ({
+  show: item.show,
+  season: item.season,
+  episode: item.episode,
+}))
+
+const CLASSIFICATION_MAP = {
+  SAFE: 'Safe',
+  SAFE_CONTENT: 'Safe',
+  'NO SPOILER': 'Safe',
+  POTENTIAL_SPOILER: 'Potential Spoiler',
+  'POTENTIAL SPOILER': 'Potential Spoiler',
+  MAJOR_SPOILER: 'Major Spoiler',
+  'MAJOR SPOILER': 'Major Spoiler',
 }
 
-function delay(ms = 220) {
+/**
+ * Normalizes backend UPPER_SNAKE_CASE or Title Case classifications into the
+ * dashboard's canonical labels: 'Safe' | 'Potential Spoiler' | 'Major Spoiler'.
+ */
+export function normalizeClassification(value) {
+  if (typeof value !== 'string') return 'Unknown'
+  const trimmed = value.trim()
+  if (!trimmed) return 'Unknown'
+
+  const mapped = CLASSIFICATION_MAP[trimmed.toUpperCase()]
+  return mapped ?? trimmed
+}
+
+function normalizeProtectedShows(data) {
+  const list = Array.isArray(data?.protectedShows) ? data.protectedShows : []
+  return list
+    .filter((item) => item && typeof item.show === 'string')
+    .map((item) => ({
+      show: item.show,
+      season: Number(item.season),
+      episode: Number(item.episode),
+    }))
+}
+
+function normalizeActivityItem(item, index) {
+  if (!item || typeof item !== 'object') return null
+
+  const rawVisibility = item.visibility
+  const visibility =
+    rawVisibility === 'hidden' || rawVisibility === 'revealed'
+      ? rawVisibility
+      : null
+
+  return {
+    id: item.id ?? `activity-${index}`,
+    timestamp: item.timestamp ?? '',
+    show: item.show ?? 'Unknown Show',
+    classification: normalizeClassification(item.classification),
+    preview: item.textPreview ?? item.preview ?? '',
+    reason: typeof item.reason === 'string' && item.reason.trim() ? item.reason.trim() : null,
+    confidence:
+      typeof item.confidence === 'number' && Number.isFinite(item.confidence)
+        ? item.confidence
+        : null,
+    contentType:
+      typeof item.contentType === 'string' && item.contentType.trim()
+        ? item.contentType.trim()
+        : null,
+    subreddit:
+      typeof item.subreddit === 'string' && item.subreddit.trim()
+        ? item.subreddit.trim()
+        : null,
+    source:
+      typeof item.source === 'string' && item.source.trim()
+        ? item.source.trim()
+        : null,
+    visibility,
+  }
+}
+
+function delay(ms = 200) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-async function apiRequest(path, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-    ...options,
-  })
+function extractFastApiErrorDetail(payload) {
+  if (!payload || typeof payload !== 'object') return ''
+  const { detail } = payload
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    return detail
+      .map((entry) => {
+        if (typeof entry === 'string') return entry
+        const field = Array.isArray(entry?.loc) ? entry.loc[entry.loc.length - 1] : ''
+        const msg = entry?.msg || 'Invalid value'
+        return field ? `${field}: ${msg}` : msg
+      })
+      .join(' · ')
+  }
+  return ''
+}
 
-  if (!response.ok) {
-    throw new Error(`Request to ${path} failed with status ${response.status}`)
+async function apiRequest(path, options = {}) {
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+
+  try {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers,
+      },
+      signal: controller.signal,
+    })
+
+    const contentType = response.headers.get('content-type') || ''
+    const isJson = contentType.includes('application/json')
+
+    if (!response.ok) {
+      let detailMessage = ''
+      if (isJson) {
+        try {
+          const errorBody = await response.json()
+          detailMessage = extractFastApiErrorDetail(errorBody)
+        } catch {
+          // Ignore malformed error body and fall back to status error
+        }
+      }
+
+      if (response.status === 422) {
+        throw new Error(
+          detailMessage || `Validation error while calling ${path} (HTTP 422).`,
+        )
+      }
+      if (response.status >= 500) {
+        throw new Error(
+          detailMessage || `Backend server error on ${path} (HTTP ${response.status}).`,
+        )
+      }
+      throw new Error(
+        detailMessage || `Request to ${path} failed (HTTP ${response.status}).`,
+      )
+    }
+
+    if (!isJson) {
+      throw new Error(`Unexpected non-JSON response received from ${path}.`)
+    }
+
+    try {
+      return await response.json()
+    } catch {
+      throw new Error(`Could not parse JSON response from ${path}.`)
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error(
+        `Request to ${path} timed out. Check that the backend at ${API_BASE_URL} is responsive.`,
+      )
+    }
+    if (err instanceof TypeError) {
+      throw new Error(
+        `Unable to reach the backend at ${API_BASE_URL}. Confirm FastAPI is running and CORS allows this origin.`,
+      )
+    }
+    throw err
+  } finally {
+    clearTimeout(timeoutId)
+  }
+}
+
+/**
+ * GET /health
+ * Returns backend connection health status. Mock mode is honestly labeled.
+ */
+export async function getHealth() {
+  if (isMockMode) {
+    await delay(100)
+    return {
+      status: 'mock',
+      backendConnected: false,
+      message: 'Sample data mode is active (backend not connected).',
+    }
   }
 
-  return response.json()
+  const data = await apiRequest('/health')
+  return {
+    status: 'connected',
+    backendConnected: true,
+    data,
+    message: 'FastAPI backend is reachable.',
+  }
 }
 
 /**
  * GET /settings
- * Retrieves user settings including the shared `protectedShows` list.
+ * Retrieves strictly `{ protectedShows: [{ show, season, episode }] }`.
  */
 export async function getSettings() {
   if (isMockMode) {
     await delay(180)
     return {
-      ...mockSettingsStore,
-      protectedShows: mockSettingsStore.protectedShows.map((item) => ({ ...item })),
+      protectedShows: mockProtectedShowsStore.map((item) => ({ ...item })),
     }
   }
 
-  return apiRequest('/settings')
+  const data = await apiRequest('/settings')
+  return {
+    protectedShows: normalizeProtectedShows(data),
+  }
 }
 
 /**
  * POST /settings
- * Persists user settings including the shared `protectedShows` list.
+ * Full-replacement update sending ONLY `{ protectedShows: [...] }`.
  */
 export async function saveSettings(nextSettings) {
+  const sanitizedPayload = {
+    protectedShows: normalizeProtectedShows(nextSettings),
+  }
+
   if (isMockMode) {
     await delay(180)
-    mockSettingsStore = {
-      ...mockSettingsStore,
-      ...nextSettings,
-      protectedShows: (nextSettings.protectedShows ?? mockSettingsStore.protectedShows).map(
-        (item) => ({ ...item }),
-      ),
-    }
+    mockProtectedShowsStore = sanitizedPayload.protectedShows.map((item) => ({
+      ...item,
+    }))
     return {
-      ...mockSettingsStore,
-      protectedShows: mockSettingsStore.protectedShows.map((item) => ({ ...item })),
+      protectedShows: mockProtectedShowsStore.map((item) => ({ ...item })),
     }
   }
 
-  return apiRequest('/settings', {
+  const data = await apiRequest('/settings', {
     method: 'POST',
-    body: JSON.stringify(nextSettings),
+    body: JSON.stringify(sanitizedPayload),
   })
+
+  return {
+    protectedShows: Array.isArray(data?.protectedShows)
+      ? normalizeProtectedShows(data)
+      : sanitizedPayload.protectedShows.map((item) => ({ ...item })),
+  }
 }
 
 /**
  * GET /activity
- * Retrieves recent spoiler detection activity entries.
+ * Always returns `{ activity: [...normalizedItems], total: number }`.
  */
 export async function getActivity() {
   if (isMockMode) {
-    await delay(220)
-    return MOCK_ACTIVITY.map((item) => ({ ...item }))
+    await delay(200)
+    const normalized = MOCK_ACTIVITY.map(normalizeActivityItem).filter(Boolean)
+    return {
+      activity: normalized,
+      total: normalized.length,
+    }
   }
 
-  return apiRequest('/activity')
+  const data = await apiRequest('/activity')
+  if (!data || !Array.isArray(data.activity)) {
+    throw new Error('Unexpected response format from /activity (expected { activity, total }).')
+  }
+
+  const normalized = data.activity.map(normalizeActivityItem).filter(Boolean)
+  return {
+    activity: normalized,
+    total: typeof data.total === 'number' ? data.total : normalized.length,
+  }
 }
 
 /**
  * POST /analyze
- * Sends sample text and show progress to the backend for spoiler classification.
- * Mock mode returns a clearly labeled placeholder result without simulating AI accuracy.
+ * Sends `{ text, show, contentType, subreddit }` and returns normalized output.
  */
 export async function analyzeText(payload) {
+  const requestBody = {
+    text: String(payload?.text ?? ''),
+    show: String(payload?.show ?? ''),
+    contentType: payload?.contentType === 'comment' ? 'comment' : 'post',
+    subreddit: String(payload?.subreddit ?? '').trim(),
+  }
+
   if (isMockMode) {
     await delay(260)
     return {
-      classification: 'Potential Spoiler',
-      confidence: null,
-      show: payload?.show ?? '',
+      show: requestBody.show,
+      classification: normalizeClassification('POTENTIAL_SPOILER'),
       reason:
-        'Sample mode placeholder only. Connect the FastAPI backend (VITE_USE_MOCK_API=false) for real AI analysis.',
+        'Sample mode placeholder only. Set VITE_USE_MOCK_API=false with FastAPI running for real Gemini analysis.',
+      confidence: null,
+      source: 'mock',
       isMockResponse: true,
     }
   }
 
-  return apiRequest('/analyze', {
+  const data = await apiRequest('/analyze', {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: JSON.stringify(requestBody),
   })
+
+  if (!data || typeof data.classification !== 'string') {
+    throw new Error('Unexpected response format from /analyze.')
+  }
+
+  return {
+    show: data.show ?? requestBody.show,
+    classification: normalizeClassification(data.classification),
+    reason: typeof data.reason === 'string' && data.reason.trim() ? data.reason.trim() : null,
+    confidence:
+      typeof data.confidence === 'number' && Number.isFinite(data.confidence)
+        ? data.confidence
+        : null,
+    source: typeof data.source === 'string' && data.source.trim() ? data.source.trim() : null,
+    isMockResponse: data.source === 'mock',
+  }
 }
 
 /**
- * Helper to fetch overview metadata alongside settings and activity.
- * Keeps sample stats centralized until the backend returns aggregated totals.
+ * Sample overview totals retained strictly for mock mode.
  */
 export function getDashboardMeta() {
   return {
@@ -141,3 +354,5 @@ export function getDashboardMeta() {
     status: { ...MOCK_PROTECTION_STATUS },
   }
 }
+
+export { API_BASE_URL }

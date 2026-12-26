@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Clock,
   Eye,
@@ -7,6 +7,7 @@ import {
   Info,
   RefreshCw,
   Search,
+  Sparkles,
   X,
 } from 'lucide-react'
 import ClassificationBadge from '../components/ClassificationBadge'
@@ -33,20 +34,31 @@ function formatTimestamp(isoString) {
   }).format(date)
 }
 
+function formatConfidencePercent(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null
+  const normalized = value <= 1 ? value * 100 : value
+  return `${Math.round(Math.max(0, Math.min(100, normalized)))}%`
+}
+
 function ActivityHistory() {
   const [activity, setActivity] = useState([])
+  const [totalRecords, setTotalRecords] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [activeFilter, setActiveFilter] = useState('All')
   const [searchQuery, setSearchQuery] = useState('')
 
-  const loadActivityData = async (isCancelled = () => false) => {
+  const loadActivityData = useCallback(async (isCancelled = () => false) => {
     try {
       setIsLoading(true)
       setError('')
       const data = await getActivity()
       if (isCancelled()) return
-      setActivity(Array.isArray(data) ? data : [])
+      const items = Array.isArray(data?.activity) ? data.activity : []
+      setActivity(items)
+      setTotalRecords(
+        typeof data?.total === 'number' ? data.total : items.length,
+      )
     } catch (err) {
       if (isCancelled()) return
       setError(err.message || 'Could not load activity history.')
@@ -55,7 +67,7 @@ function ActivityHistory() {
         setIsLoading(false)
       }
     }
-  }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -63,9 +75,9 @@ function ActivityHistory() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [loadActivityData])
 
-  const { filterCounts, hiddenCount } = useMemo(() => {
+  const { filterCounts, hiddenCount, hasAnyVisibility } = useMemo(() => {
     const counts = {
       All: activity.length,
       Safe: 0,
@@ -73,17 +85,25 @@ function ActivityHistory() {
       'Major Spoiler': 0,
     }
     let hidden = 0
+    let visibilityPresent = false
 
     for (const item of activity) {
       if (item.classification in counts) {
         counts[item.classification] += 1
       }
-      if (item.visibility === 'hidden') {
-        hidden += 1
+      if (item.visibility === 'hidden' || item.visibility === 'revealed') {
+        visibilityPresent = true
+        if (item.visibility === 'hidden') {
+          hidden += 1
+        }
       }
     }
 
-    return { filterCounts: counts, hiddenCount: hidden }
+    return {
+      filterCounts: counts,
+      hiddenCount: hidden,
+      hasAnyVisibility: visibilityPresent,
+    }
   }, [activity])
 
   const filteredActivity = useMemo(() => {
@@ -109,7 +129,7 @@ function ActivityHistory() {
   }
 
   const summaryItems = [
-    { label: 'Total Records', value: activity.length, tone: 'text-slate-900' },
+    { label: 'Total Records', value: totalRecords, tone: 'text-slate-900' },
     {
       label: 'Major Spoilers',
       value: filterCounts['Major Spoiler'],
@@ -120,7 +140,9 @@ function ActivityHistory() {
       value: filterCounts['Potential Spoiler'],
       tone: 'text-amber-600',
     },
-    { label: 'Kept Hidden', value: hiddenCount, tone: 'text-indigo-700' },
+    hasAnyVisibility
+      ? { label: 'Kept Hidden', value: hiddenCount, tone: 'text-indigo-700' }
+      : { label: 'Safe', value: filterCounts.Safe, tone: 'text-emerald-600' },
   ]
 
   return (
@@ -137,12 +159,11 @@ function ActivityHistory() {
                 Detection &amp; Activity Log
               </h2>
               <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-500">
-                Review safely truncated content previews, associated shows,
-                classifications, and visibility status.{' '}
+                Review analyzed content previews, classifications, reasons, and
+                confidence scores.{' '}
                 {isMockMode && (
                   <span className="text-slate-600">
-                    Currently displaying sample records—live Reddit scanning is not
-                    connected.
+                    Currently displaying sample records—backend is not connected.
                   </span>
                 )}
               </p>
@@ -273,7 +294,7 @@ function ActivityHistory() {
             <span className="tabular-nums text-xs text-slate-500">
               {isLoading
                 ? 'Loading…'
-                : `Showing ${filteredActivity.length} of ${activity.length}`}
+                : `Showing ${filteredActivity.length} of ${totalRecords}`}
             </span>
             {hasActiveFilters && !isLoading && (
               <button
@@ -311,7 +332,7 @@ function ActivityHistory() {
               No activity recorded yet
             </h4>
             <p className="mt-1 text-xs text-slate-500">
-              Flagged posts and comments will appear here once detection runs.
+              Analyzed posts and comments will appear here once detection runs.
             </p>
           </div>
         ) : filteredActivity.length === 0 ? (
@@ -339,7 +360,10 @@ function ActivityHistory() {
         ) : (
           <ul className="divide-y divide-slate-100">
             {filteredActivity.map((item) => {
+              const hasVisibility =
+                item.visibility === 'hidden' || item.visibility === 'revealed'
               const isHidden = item.visibility === 'hidden'
+              const confidencePct = formatConfidencePercent(item.confidence)
               const accentClass =
                 SEVERITY_ACCENTS[item.classification] ?? 'bg-slate-300'
 
@@ -352,12 +376,19 @@ function ActivityHistory() {
                     className={`absolute inset-y-3 left-0 w-[3px] rounded-r-full opacity-75 transition-opacity group-hover:opacity-100 ${accentClass}`}
                     aria-hidden="true"
                   />
-                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                     <div className="min-w-0 flex-1 pl-1">
                       <p className="truncate text-sm font-medium leading-relaxed text-slate-800 sm:whitespace-normal">
-                        {item.preview}
+                        {item.preview || 'No text preview available.'}
                       </p>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
+
+                      {item.reason && (
+                        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                          {item.reason}
+                        </p>
+                      )}
+
+                      <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-slate-500">
                         <span className="font-semibold text-slate-700">
                           {item.show}
                         </span>
@@ -366,29 +397,51 @@ function ActivityHistory() {
                             {item.subreddit}
                           </span>
                         )}
-                        <span className="inline-flex items-center gap-1 text-slate-400">
-                          <Clock className="h-3 w-3" aria-hidden="true" />
-                          <span>{formatTimestamp(item.timestamp)}</span>
-                        </span>
+                        {item.contentType && (
+                          <span className="rounded-md bg-indigo-50/70 px-2 py-0.5 text-[11px] font-medium capitalize text-indigo-700 ring-1 ring-indigo-100">
+                            {item.contentType}
+                          </span>
+                        )}
+                        {item.source && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-violet-50/70 px-2 py-0.5 text-[11px] font-medium capitalize text-violet-700 ring-1 ring-violet-100">
+                            <Sparkles className="h-3 w-3" aria-hidden="true" />
+                            <span>{item.source}</span>
+                          </span>
+                        )}
+                        {item.timestamp && (
+                          <span className="inline-flex items-center gap-1 text-slate-400">
+                            <Clock className="h-3 w-3" aria-hidden="true" />
+                            <span>{formatTimestamp(item.timestamp)}</span>
+                          </span>
+                        )}
                       </div>
                     </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-2 pl-1 lg:pl-0">
                       <ClassificationBadge classification={item.classification} />
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${
-                          isHidden
-                            ? 'bg-indigo-50/70 text-indigo-800 ring-indigo-200/80'
-                            : 'bg-white text-slate-500 ring-slate-200/80'
-                        }`}
-                      >
-                        {isHidden ? (
-                          <EyeOff className="h-3 w-3" aria-hidden="true" />
-                        ) : (
-                          <Eye className="h-3 w-3" aria-hidden="true" />
-                        )}
-                        <span>{isHidden ? 'Hidden' : 'Revealed'}</span>
-                      </span>
+
+                      {confidencePct && (
+                        <span className="tabular-nums inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200/80">
+                          {confidencePct}
+                        </span>
+                      )}
+
+                      {hasVisibility && (
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${
+                            isHidden
+                              ? 'bg-indigo-50/70 text-indigo-800 ring-indigo-200/80'
+                              : 'bg-white text-slate-500 ring-slate-200/80'
+                          }`}
+                        >
+                          {isHidden ? (
+                            <EyeOff className="h-3 w-3" aria-hidden="true" />
+                          ) : (
+                            <Eye className="h-3 w-3" aria-hidden="true" />
+                          )}
+                          <span>{isHidden ? 'Hidden' : 'Revealed'}</span>
+                        </span>
+                      )}
                     </div>
                   </div>
                 </li>

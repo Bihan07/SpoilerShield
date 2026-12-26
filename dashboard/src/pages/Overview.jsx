@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   Activity,
   ArrowRight,
@@ -6,6 +6,8 @@ import {
   Eye,
   EyeOff,
   FlaskConical,
+  RefreshCw,
+  ScanSearch,
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
@@ -21,6 +23,10 @@ import {
   getSettings,
   isMockMode,
 } from '../services/api'
+import {
+  getLocalPreferences,
+  normalizeSensitivity,
+} from '../services/preferences'
 
 function formatTimestamp(isoString) {
   const date = new Date(isoString)
@@ -35,8 +41,9 @@ function formatTimestamp(isoString) {
 }
 
 function formatSensitivity(value) {
-  if (value === 'low' || value === 'relaxed') return 'Low'
-  if (value === 'high' || value === 'strict') return 'High'
+  const normalized = normalizeSensitivity(value)
+  if (normalized === 'low') return 'Low'
+  if (normalized === 'high') return 'High'
   return 'Medium'
 }
 
@@ -46,18 +53,18 @@ const TIMELINE_DOT_COLORS = {
   'Major Spoiler': 'bg-rose-500 ring-rose-100',
 }
 
-function Overview({ onNavigate, onSettingsSync }) {
-  const [settings, setSettings] = useState(null)
+function Overview({ onNavigate, onShowsSync }) {
+  const [protectedShows, setProtectedShows] = useState([])
   const [activity, setActivity] = useState([])
+  const [activityTotal, setActivityTotal] = useState(0)
+  const [preferences] = useState(() => getLocalPreferences())
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const { stats, status } = getDashboardMeta()
+  const { stats } = getDashboardMeta()
 
-  useEffect(() => {
-    let isMounted = true
-
-    async function loadOverviewData() {
+  const loadOverviewData = useCallback(
+    async (isCancelled = () => false) => {
       try {
         setIsLoading(true)
         setError('')
@@ -66,29 +73,56 @@ function Overview({ onNavigate, onSettingsSync }) {
           getActivity(),
         ])
 
-        if (!isMounted) return
-        setSettings(settingsData)
-        setActivity(activityData)
-        onSettingsSync?.(settingsData)
+        if (isCancelled()) return
+        const shows = Array.isArray(settingsData?.protectedShows)
+          ? settingsData.protectedShows
+          : []
+        const items = Array.isArray(activityData?.activity)
+          ? activityData.activity
+          : []
+        const total =
+          typeof activityData?.total === 'number'
+            ? activityData.total
+            : items.length
+
+        setProtectedShows(shows)
+        setActivity(items)
+        setActivityTotal(total)
+        onShowsSync?.(shows)
       } catch (err) {
-        if (!isMounted) return
+        if (isCancelled()) return
         setError(err.message || 'Could not load overview data.')
       } finally {
-        if (isMounted) {
+        if (!isCancelled()) {
           setIsLoading(false)
         }
       }
-    }
+    },
+    [onShowsSync],
+  )
 
-    loadOverviewData()
+  useEffect(() => {
+    let cancelled = false
+    loadOverviewData(() => cancelled)
     return () => {
-      isMounted = false
+      cancelled = true
     }
-  }, [onSettingsSync])
+  }, [loadOverviewData])
 
-  const protectedShowCount = settings?.protectedShows?.length ?? 0
-  const isProtectionActive = settings?.protectionEnabled ?? status.active
+  const protectedShowCount = protectedShows.length
+  const isProtectionActive = preferences.protectionEnabled
   const recentActivity = activity.slice(0, 5)
+
+  const liveSpoilersDetected = activity.filter(
+    (item) =>
+      item.classification === 'Potential Spoiler' ||
+      item.classification === 'Major Spoiler',
+  ).length
+
+  const spoilersDetectedValue = isMockMode
+    ? stats.spoilersDetected
+    : liveSpoilersDetected
+  const contentAnalyzedValue = isMockMode ? stats.scansToday : activityTotal
 
   return (
     <div className="space-y-6">
@@ -107,8 +141,9 @@ function Overview({ onNavigate, onSettingsSync }) {
               Enjoy the story. Not the spoilers.
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
-              Monitor your protected watchlist, review flagged sample activity, and
-              manage Reddit spoiler protection from one place.
+              {isMockMode
+                ? 'Viewing sample dashboard data. Connect the FastAPI backend to load live watchlist and activity records.'
+                : 'Monitor your protected watchlist, review analyzed activity, and test posts against the FastAPI backend.'}
             </p>
           </div>
 
@@ -137,13 +172,21 @@ function Overview({ onNavigate, onSettingsSync }) {
         </div>
       </section>
 
-      {/* Error Banner */}
+      {/* Error Banner with Retry */}
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+          className="flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 sm:flex-row sm:items-center sm:justify-between"
         >
-          {error}
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => loadOverviewData()}
+            className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100/60"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Retry</span>
+          </button>
         </div>
       )}
 
@@ -161,34 +204,30 @@ function Overview({ onNavigate, onSettingsSync }) {
         />
         <StatCard
           label="Spoilers Detected"
-          value={isLoading ? '—' : stats.spoilersDetected}
+          value={isLoading ? '—' : spoilersDetectedValue}
           description={
             isMockMode
               ? 'Sample historical total · not live'
-              : 'Flagged across scanned posts & comments'
+              : 'Potential & major spoilers in activity'
           }
           icon={ShieldAlert}
           iconTone="rose"
         />
         <StatCard
-          label="Posts Protected"
-          value={isLoading ? '—' : stats.postsProtected}
+          label="Content Analyzed"
+          value={isLoading ? '—' : contentAnalyzedValue}
           description={
             isMockMode
-              ? 'Sample blurred count · not live'
-              : 'Safely blurred before you read them'
+              ? 'Sample analyzed count · not live'
+              : 'Total records reported by /activity'
           }
-          icon={ShieldCheck}
+          icon={ScanSearch}
           iconTone="violet"
         />
         <StatCard
           label="Protection Status"
           value={isLoading ? '—' : isProtectionActive ? 'Active' : 'Paused'}
-          description={
-            isMockMode
-              ? 'Demo preview · backend not connected'
-              : `Monitoring ${status.platform}`
-          }
+          description="Stored in local browser preferences"
           icon={isProtectionActive ? Activity : ShieldOff}
           iconTone={isProtectionActive ? 'emerald' : 'slate'}
         />
@@ -223,7 +262,7 @@ function Overview({ onNavigate, onSettingsSync }) {
                     Protection Posture
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Current dashboard configuration
+                    Local browser preferences
                   </p>
                 </div>
               </div>
@@ -239,33 +278,25 @@ function Overview({ onNavigate, onSettingsSync }) {
                       : 'bg-slate-100 text-slate-600 ring-slate-200'
                   }`}
                 >
-                  {isLoading ? '—' : isProtectionActive ? 'Enabled' : 'Paused'}
+                  {isProtectionActive ? 'Enabled' : 'Paused'}
                 </dd>
               </div>
               <div className="flex items-center justify-between py-2.5">
                 <dt className="text-slate-500">Sensitivity</dt>
                 <dd className="font-semibold text-slate-900">
-                  {isLoading ? '—' : formatSensitivity(settings?.sensitivity)}
+                  {formatSensitivity(preferences.sensitivity)}
                 </dd>
               </div>
               <div className="flex items-center justify-between py-2.5">
                 <dt className="text-slate-500">Reddit Guard</dt>
                 <dd className="font-semibold text-slate-900">
-                  {isLoading
-                    ? '—'
-                    : settings?.redditEnabled
-                      ? 'Enabled'
-                      : 'Disabled'}
+                  {preferences.redditEnabled ? 'Enabled' : 'Disabled'}
                 </dd>
               </div>
               <div className="flex items-center justify-between py-2.5">
                 <dt className="text-slate-500">Blur Potential Spoilers</dt>
                 <dd className="font-semibold text-slate-900">
-                  {isLoading
-                    ? '—'
-                    : settings?.blurPotentialSpoilers
-                      ? 'On'
-                      : 'Off'}
+                  {preferences.blurPotentialSpoilers ? 'On' : 'Off'}
                 </dd>
               </div>
             </dl>
@@ -293,8 +324,8 @@ function Overview({ onNavigate, onSettingsSync }) {
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
               {isMockMode
-                ? 'Safely truncated sample previews — live Reddit scanning is not connected.'
-                : 'Safely truncated previews from your latest Reddit scans.'}
+                ? 'Safely truncated sample previews — backend not connected.'
+                : 'Latest analyzed records returned by GET /activity.'}
             </p>
           </div>
 
@@ -334,12 +365,14 @@ function Overview({ onNavigate, onSettingsSync }) {
           <div className="px-6 py-12 text-center">
             <p className="text-sm font-medium text-slate-700">No recent activity yet</p>
             <p className="mt-1 text-xs text-slate-500">
-              Flagged posts and spoilers will appear here once scanning runs.
+              Analyzed content will appear here once requests hit /analyze.
             </p>
           </div>
         ) : (
           <ul className="divide-y divide-slate-100">
             {recentActivity.map((item) => {
+              const hasVisibility =
+                item.visibility === 'hidden' || item.visibility === 'revealed'
               const isHidden = item.visibility === 'hidden'
               const dotClass =
                 TIMELINE_DOT_COLORS[item.classification] ??
@@ -358,7 +391,7 @@ function Overview({ onNavigate, onSettingsSync }) {
                       />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-slate-800 sm:whitespace-normal">
-                          {item.preview}
+                          {item.preview || item.reason || 'Analyzed content'}
                         </p>
                         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                           <span className="font-semibold text-slate-700">
@@ -369,30 +402,43 @@ function Overview({ onNavigate, onSettingsSync }) {
                               {item.subreddit}
                             </span>
                           )}
-                          <span className="inline-flex items-center gap-1 text-slate-400">
-                            <Clock className="h-3 w-3" aria-hidden="true" />
-                            <span>{formatTimestamp(item.timestamp)}</span>
-                          </span>
+                          {item.contentType && (
+                            <span className="capitalize text-slate-500">
+                              {item.contentType}
+                            </span>
+                          )}
+                          {item.timestamp && (
+                            <span className="inline-flex items-center gap-1 text-slate-400">
+                              <Clock className="h-3 w-3" aria-hidden="true" />
+                              <span>{formatTimestamp(item.timestamp)}</span>
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-2 pl-6 lg:pl-0">
                       <ClassificationBadge classification={item.classification} />
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ${
-                          isHidden
-                            ? 'bg-slate-100 text-slate-700 ring-slate-200'
-                            : 'bg-white text-slate-500 ring-slate-200/80'
-                        }`}
-                      >
-                        {isHidden ? (
-                          <EyeOff className="h-3 w-3" aria-hidden="true" />
-                        ) : (
-                          <Eye className="h-3 w-3" aria-hidden="true" />
-                        )}
-                        <span>{isHidden ? 'Hidden' : 'Revealed'}</span>
-                      </span>
+                      {hasVisibility ? (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ${
+                            isHidden
+                              ? 'bg-slate-100 text-slate-700 ring-slate-200'
+                              : 'bg-white text-slate-500 ring-slate-200/80'
+                          }`}
+                        >
+                          {isHidden ? (
+                            <EyeOff className="h-3 w-3" aria-hidden="true" />
+                          ) : (
+                            <Eye className="h-3 w-3" aria-hidden="true" />
+                          )}
+                          <span>{isHidden ? 'Hidden' : 'Revealed'}</span>
+                        </span>
+                      ) : item.source ? (
+                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium capitalize text-slate-600 ring-1 ring-slate-200/80">
+                          {item.source}
+                        </span>
+                      ) : null}
                     </div>
                   </div>
                 </li>

@@ -1,6 +1,28 @@
-import { Shield, ShieldOff, X } from 'lucide-react'
+import { RefreshCw, Shield, ShieldOff, X } from 'lucide-react'
 import { NAV_ITEMS } from '../config/navigation'
-import { isMockMode } from '../services/api'
+
+const BACKEND_STATUS_META = {
+  mock: {
+    label: 'Mock Mode',
+    dot: 'bg-amber-500',
+    text: 'text-amber-700',
+  },
+  connected: {
+    label: 'Backend Connected',
+    dot: 'bg-emerald-500',
+    text: 'text-emerald-700',
+  },
+  unavailable: {
+    label: 'Backend Unavailable',
+    dot: 'bg-rose-500',
+    text: 'text-rose-700',
+  },
+  checking: {
+    label: 'Checking Backend…',
+    dot: 'bg-slate-400',
+    text: 'text-slate-500',
+  },
+}
 
 function Sidebar({
   activeSection,
@@ -8,10 +30,14 @@ function Sidebar({
   isOpen,
   onClose,
   protectionStatus,
+  onRetryHealth,
 }) {
   const isActive = protectionStatus?.protectionEnabled ?? true
   const showCount = protectionStatus?.showCount
   const redditEnabled = protectionStatus?.redditEnabled ?? true
+  const backendStatus = protectionStatus?.backendStatus ?? 'mock'
+  const statusMeta =
+    BACKEND_STATUS_META[backendStatus] ?? BACKEND_STATUS_META.mock
 
   return (
     <aside
@@ -110,7 +136,7 @@ function Sidebar({
         </ul>
       </nav>
 
-      {/* Bottom Protection Status Card */}
+      {/* Bottom Protection & Backend Status Card */}
       <div className="border-t border-slate-100 p-4">
         <div
           className={`rounded-2xl border p-4 transition-colors ${
@@ -149,16 +175,29 @@ function Sidebar({
             {isActive
               ? `Guarding ${typeof showCount === 'number' ? showCount : '—'} ${
                   showCount === 1 ? 'show' : 'shows'
-                }${redditEnabled ? ' across Reddit' : ' (Reddit paused)'}.`
-              : 'Scanning is temporarily paused. Resume anytime in Settings.'}
+                }${redditEnabled ? ' · Reddit on' : ' · Reddit paused'}.`
+              : 'Protection paused locally. Resume anytime in Settings.'}
           </p>
 
-          {isMockMode && (
-            <div className="mt-3 flex items-center justify-between border-t border-slate-200/60 pt-2.5 text-[10px] font-medium text-amber-700">
-              <span>Sample Data Mode</span>
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
-            </div>
-          )}
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-200/60 pt-2.5">
+            <span className={`inline-flex items-center gap-1.5 text-[10px] font-semibold ${statusMeta.text}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${statusMeta.dot}`} aria-hidden="true" />
+              <span>{statusMeta.label}</span>
+            </span>
+
+            {backendStatus === 'unavailable' && onRetryHealth && (
+              <button
+                type="button"
+                onClick={onRetryHealth}
+                title="Retry backend connection"
+                aria-label="Retry backend connection"
+                className="inline-flex items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[10px] font-medium text-rose-700 ring-1 ring-rose-200 transition-colors hover:bg-rose-50"
+              >
+                <RefreshCw className="h-2.5 w-2.5" />
+                <span>Retry</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </aside>
