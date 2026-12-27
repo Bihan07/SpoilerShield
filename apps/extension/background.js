@@ -9,11 +9,9 @@ const ALLOWED_CLASSIFICATIONS = new Set([
   "POTENTIAL_SPOILER",
   "MAJOR_SPOILER"
 ]);
-const MAX_ANALYSIS_STARTS_PER_WINDOW = 10;
-const ANALYSIS_START_WINDOW_MS = 60000;
-const MAX_CONCURRENT_ANALYSES = 2;
-const MAX_RETRYABLE_RETRIES = 2;
-const RETRY_BACKOFF_MS = [10000, 20000];
+const MAX_CONCURRENT_ANALYSES = 6;
+const MAX_RETRYABLE_RETRIES = 3;
+const RETRY_BACKOFF_MS = [2000, 5000, 10000];
 
 async function updateBadge(enabled) {
   try {
@@ -134,7 +132,6 @@ let progressGeneration = 0;
 const analysisQueue = [];
 const dedupeInFlight = new Map();
 const dedupeResults = new Map();
-const analysisStartTimestamps = [];
 let activeAnalyses = 0;
 
 function noteProtectedShows(shows, initial = false) {
@@ -192,29 +189,10 @@ function prepareAnalyzeBody(payload) {
 }
 
 function normalizePriority(value) {
-  if (value === 0 || value === 1 || value === 2) {
+  if (Number.isInteger(value) && value >= 0 && value <= 5) {
     return value;
   }
   return 2;
-}
-
-async function waitForAnalysisStartSlot() {
-  while (true) {
-    const now = Date.now();
-    while (
-      analysisStartTimestamps.length > 0 &&
-      now - analysisStartTimestamps[0] >= ANALYSIS_START_WINDOW_MS
-    ) {
-      analysisStartTimestamps.shift();
-    }
-    if (analysisStartTimestamps.length < MAX_ANALYSIS_STARTS_PER_WINDOW) {
-      analysisStartTimestamps.push(now);
-      return;
-    }
-    const oldest = analysisStartTimestamps[0];
-    const waitMs = Math.max(ANALYSIS_START_WINDOW_MS - (now - oldest) + 25, 25);
-    await delay(waitMs);
-  }
 }
 
 function dequeueNextJob() {
@@ -246,7 +224,6 @@ async function runAnalysisJob(job) {
   try {
     let attempt = 0;
     while (true) {
-      await waitForAnalysisStartSlot();
       outcome = await analyzeWithBackend(job.body);
       const retryable = outcome?.result?.retryable === true;
       if (!retryable || attempt >= MAX_RETRYABLE_RETRIES) {
@@ -259,7 +236,11 @@ async function runAnalysisJob(job) {
       await delay(RETRY_BACKOFF_MS[attempt - 1]);
     }
 
-    if (job.generation === progressGeneration && outcome?.result?.retryable !== true) {
+    if (
+      job.generation === progressGeneration &&
+      outcome?.ok === true &&
+      outcome?.result?.source !== "fallback"
+    ) {
       dedupeResults.set(job.key, outcome);
     }
     job.resolve(outcome);
@@ -455,6 +436,7 @@ chrome.runtime.onInstalled.addListener(async () => {
         ? stored.protectionEnabled
         : DEFAULT_ENABLED;
 
+    await chrome.storage.local.remove("demoModeEnabled");
     await chrome.storage.local.set({ protectionEnabled: enabled });
     await updateBadge(enabled);
     console.log("[SpoilerShield] Extension installed and initialized.");
@@ -465,6 +447,7 @@ chrome.runtime.onInstalled.addListener(async () => {
 
 chrome.runtime.onStartup.addListener(async () => {
   try {
+    await chrome.storage.local.remove("demoModeEnabled");
     const { protectionEnabled = DEFAULT_ENABLED } =
       await chrome.storage.local.get("protectionEnabled");
     await updateBadge(protectionEnabled);

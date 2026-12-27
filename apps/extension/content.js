@@ -2,7 +2,8 @@
   const SCANNED_ATTR = "data-spoilershield-scanned";
   const WRAPPED_ATTR = "data-spoilershield-wrapped";
   const BATCH_SIZE = 20;
-  const MAX_PENDING_ANALYSES = 2;
+  const MAX_PENDING_ANALYSES = 6;
+  const COMMENT_PRIORITY_OFFSET = 3;
   const SHADOW_STYLE_TEXT = `
 .ss-blur-target { transition: filter 0.2s ease, opacity 0.2s ease; }
 .ss-blur-target.ss-is-blurred { filter: blur(8px); opacity: 0.72; user-select: none; pointer-events: none; }
@@ -11,15 +12,18 @@
 .ss-banner--checking { border-color: #38bdf8; background-color: rgba(15, 23, 42, 0.96); }
 .ss-banner--potential { border-color: #f59e0b; background-color: rgba(41, 29, 7, 0.96); }
 .ss-banner--major { border-color: #ef4444; background-color: rgba(48, 12, 16, 0.96); }
+.ss-banner--unavailable { border-color: #818cf8; background-color: rgba(23, 22, 48, 0.96); }
 .ss-banner--revealed { border-color: #475569; background-color: rgba(15, 23, 42, 0.88); color: #cbd5e1; }
 .ss-banner__info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 180px; }
 .ss-banner__title { font-weight: 700; font-size: 12px; color: #f8fafc; }
 .ss-banner--potential .ss-banner__title { color: #fcd34d; }
 .ss-banner--major .ss-banner__title { color: #fca5a5; }
+.ss-banner--unavailable .ss-banner__title { color: #c7d2fe; }
 .ss-banner--checking .ss-banner__title { color: #7dd3fc; }
 .ss-banner--revealed .ss-banner__title { color: #cbd5e1; }
 .ss-banner__reason { font-size: 11px; color: #cbd5e1; }
 .ss-btn { box-sizing: border-box; appearance: none; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; padding: 5px 10px; background-color: #1e293b; color: #f8fafc; font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1.2; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+.ss-banner--unavailable .ss-btn { border-color: rgba(165, 180, 252, 0.55); background-color: rgba(49, 46, 129, 0.7); }
 `;
 
   let protectionEnabled = true;
@@ -293,8 +297,15 @@
     if (source === "gemini") return "AI";
     if (source === "cache") return "Cached";
     if (source === "mock") return "Mock";
-    if (source === "fallback") return "Fallback";
+    if (source === "fallback") return "AI unavailable";
     return "";
+  }
+
+  function isGenuineSafeClassification(item) {
+    return (
+      item.classification === "SAFE" &&
+      (item.source === "gemini" || item.source === "cache" || item.source === "mock")
+    );
   }
 
   function ensureShadowStyles(rootNode) {
@@ -424,10 +435,11 @@
 
   function renderProtectionItem(item) {
     const { banner, title, reason, actionBtn } = item.ui;
+    const isUnavailable = item.source === "fallback";
     const sourceLabel = formatSourceLabel(item.source);
-    const reasonText = sourceLabel ? `${item.reason} (${sourceLabel})` : item.reason;
+    const reasonText = sourceLabel && !isUnavailable ? `${item.reason} (${sourceLabel})` : item.reason;
 
-    if (!protectionEnabled || item.classification === "SAFE") {
+    if (!protectionEnabled || isGenuineSafeClassification(item)) {
       banner.hidden = true;
       for (const el of item.blurTargets) {
         el.classList.remove("ss-is-blurred");
@@ -440,12 +452,15 @@
       "ss-banner--checking",
       "ss-banner--potential",
       "ss-banner--major",
+      "ss-banner--unavailable",
       "ss-banner--revealed"
     );
 
     if (item.userRevealed) {
       banner.classList.add("ss-banner--revealed");
-      title.textContent = `SpoilerShield: Revealed (${item.show})`;
+      title.textContent = isUnavailable
+        ? `SpoilerShield: Revealed — AI check was unavailable (${item.show})`
+        : `SpoilerShield: Revealed (${item.show})`;
       reason.textContent = reasonText;
       actionBtn.textContent = "Hide again";
       for (const el of item.blurTargets) {
@@ -463,6 +478,14 @@
       title.textContent = `SpoilerShield: Checking for spoilers (${item.show})...`;
       reason.textContent = item.reason;
       actionBtn.textContent = "Reveal";
+      return;
+    }
+
+    if (isUnavailable) {
+      banner.classList.add("ss-banner--unavailable");
+      title.textContent = `AI check unavailable — ${item.show}`;
+      reason.textContent = item.reason;
+      actionBtn.textContent = "Review";
       return;
     }
 
@@ -566,9 +589,16 @@
     return 2;
   }
 
+  function getTargetQueuePriority(el, kind) {
+    const viewportPriority = getElementPriority(el);
+    return kind === "comment"
+      ? viewportPriority + COMMENT_PRIORITY_OFFSET
+      : viewportPriority;
+  }
+
   function dequeueNextAnalysisRequest() {
     let bestIndex = -1;
-    let bestPriority = 3;
+    let bestPriority = Infinity;
 
     for (let i = 0; i < analysisWaitQueue.length; i += 1) {
       const candidate = analysisWaitQueue[i];
@@ -577,7 +607,10 @@
         i -= 1;
         continue;
       }
-      const priority = getElementPriority(candidate.item.element);
+      const priority = getTargetQueuePriority(
+        candidate.item.element,
+        candidate?.payload?.contentType
+      );
       if (priority < bestPriority) {
         bestPriority = priority;
         bestIndex = i;
@@ -631,6 +664,10 @@
         item.classification = result.classification || "POTENTIAL_SPOILER";
         item.reason = result.reason || "Kept blurred for manual review.";
         item.source = result.source || "fallback";
+        // Never treat a fallback result as SAFE.
+        if (item.source === "fallback" && item.classification === "SAFE") {
+          item.classification = "POTENTIAL_SPOILER";
+        }
       } else {
         item.classification = "POTENTIAL_SPOILER";
         item.reason = "Backend returned no result. Kept blurred for manual review.";
@@ -854,7 +891,9 @@
 
     if (targets.length > 0) {
       targets.sort(
-        (a, b) => getElementPriority(a.element) - getElementPriority(b.element)
+        (a, b) =>
+          getTargetQueuePriority(a.element, a.kind) -
+          getTargetQueuePriority(b.element, b.kind)
       );
       processTargetsInBatches(targets).catch((error) => {
         console.error("[SpoilerShield] Error scanning batch:", error);

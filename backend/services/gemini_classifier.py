@@ -16,7 +16,8 @@ logger = logging.getLogger("spoilershield.gemini")
 
 DEFAULT_MODEL = "gemini-2.5-flash"
 DEFAULT_TIMEOUT_SECONDS = 15
-DEFAULT_MAX_CALLS_PER_MINUTE = 10
+DEFAULT_MAX_CALLS_PER_MINUTE = 30
+QUOTA_COOLDOWN_SECONDS = 15
 DEFAULT_CACHE_TTL_SECONDS = 3600
 MAX_CACHE_ENTRIES = 500
 PLACEHOLDER_API_KEYS = {"", "your_gemini_api_key_here", "replace_me"}
@@ -65,6 +66,7 @@ class GeminiSpoilerVerdict(BaseModel):
 _state_lock = Lock()
 _cache: OrderedDict[str, tuple[float, AnalyzeResponse]] = OrderedDict()
 _call_timestamps: deque[float] = deque()
+_quota_cooldown_until: float = 0.0
 _cached_client: Any = None
 _cached_client_config: tuple[str, int] | None = None
 
@@ -87,7 +89,7 @@ def _get_config() -> dict[str, Any]:
         "GEMINI_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS, 3, 60
     )
     max_calls_per_minute = _read_int_env(
-        "GEMINI_MAX_CALLS_PER_MINUTE", DEFAULT_MAX_CALLS_PER_MINUTE, 1, 120
+        "GEMINI_MAX_CALLS_PER_MINUTE", DEFAULT_MAX_CALLS_PER_MINUTE, 1, 300
     )
     cache_ttl_seconds = _read_int_env(
         "GEMINI_CACHE_TTL_SECONDS", DEFAULT_CACHE_TTL_SECONDS, 0, 86400
@@ -204,6 +206,17 @@ def _acquire_rate_limit_slot(max_calls_per_minute: int) -> bool:
             return False
         _call_timestamps.append(now)
         return True
+
+
+def _is_in_quota_cooldown() -> bool:
+    with _state_lock:
+        return time.monotonic() < _quota_cooldown_until
+
+
+def _start_quota_cooldown() -> None:
+    global _quota_cooldown_until
+    with _state_lock:
+        _quota_cooldown_until = time.monotonic() + QUOTA_COOLDOWN_SECONDS
 
 
 def _get_client(api_key: str, timeout_seconds: int) -> Any:
@@ -332,10 +345,16 @@ def classify_with_gemini(
     if cached is not None:
         return cached
 
+    if _is_in_quota_cooldown():
+        return _fail_closed(
+            target.show,
+            "AI temporarily unavailable (quota/rate limit cooldown). Kept blurred for manual review.",
+        )
+
     if not _acquire_rate_limit_slot(config["max_calls_per_minute"]):
         return _fail_closed(
             target.show,
-            "AI rate limit reached (protecting free API quota). Kept blurred for manual review.",
+            "Local Gemini RPM limit reached. Retrying shortly; kept blurred for manual review.",
             retryable=True,
         )
 
@@ -374,6 +393,7 @@ def classify_with_gemini(
                 "AI check timed out. Kept blurred for manual review.",
             )
         if _is_quota_or_rate_error(error):
+            _start_quota_cooldown()
             logger.warning("Gemini quota/rate error for show=%s", target.show)
             return _fail_closed(
                 target.show,

@@ -59,6 +59,11 @@
   background-color: rgba(48, 12, 16, 0.96);
 }
 
+.ss-banner--unavailable {
+  border-color: #818cf8;
+  background-color: rgba(23, 22, 48, 0.96);
+}
+
 .ss-banner--revealed {
   border-color: #475569;
   background-color: rgba(15, 23, 42, 0.88);
@@ -85,6 +90,10 @@
 
 .ss-banner--major .ss-banner__title {
   color: #fca5a5;
+}
+
+.ss-banner--unavailable .ss-banner__title {
+  color: #c7d2fe;
 }
 
 .ss-banner--checking .ss-banner__title {
@@ -144,4 +153,13 @@
 
 .ss-banner--potential .ss-btn:hover {
   background-color: rgba(146, 64, 14, 0.9);
+}
+
+.ss-banner--unavailable .ss-btn {
+  border-color: rgba(165, 180, 252, 0.55);
+  background-color: rgba(49, 46, 129, 0.7);
+}
+
+.ss-banner--unavailable .ss-btn:hover {
+  background-color: rgba(67, 56, 202, 0.9);
 }
