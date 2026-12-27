@@ -9,8 +9,9 @@ const ALLOWED_CLASSIFICATIONS = new Set([
   "POTENTIAL_SPOILER",
   "MAJOR_SPOILER"
 ]);
-const MAX_ANALYSIS_STARTS_PER_WINDOW = 6;
+const MAX_ANALYSIS_STARTS_PER_WINDOW = 10;
 const ANALYSIS_START_WINDOW_MS = 60000;
+const MAX_CONCURRENT_ANALYSES = 2;
 const MAX_RETRYABLE_RETRIES = 2;
 const RETRY_BACKOFF_MS = [10000, 20000];
 
@@ -134,7 +135,7 @@ const analysisQueue = [];
 const dedupeInFlight = new Map();
 const dedupeResults = new Map();
 const analysisStartTimestamps = [];
-let analysisActive = false;
+let activeAnalyses = 0;
 
 function noteProtectedShows(shows, initial = false) {
   const next = fingerprintShows(shows);
@@ -190,6 +191,13 @@ function prepareAnalyzeBody(payload) {
   };
 }
 
+function normalizePriority(value) {
+  if (value === 0 || value === 1 || value === 2) {
+    return value;
+  }
+  return 2;
+}
+
 async function waitForAnalysisStartSlot() {
   while (true) {
     const now = Date.now();
@@ -200,6 +208,7 @@ async function waitForAnalysisStartSlot() {
       analysisStartTimestamps.shift();
     }
     if (analysisStartTimestamps.length < MAX_ANALYSIS_STARTS_PER_WINDOW) {
+      analysisStartTimestamps.push(now);
       return;
     }
     const oldest = analysisStartTimestamps[0];
@@ -208,16 +217,28 @@ async function waitForAnalysisStartSlot() {
   }
 }
 
-function pumpAnalysisQueue() {
-  if (analysisActive || analysisQueue.length === 0) {
-    return;
+function dequeueNextJob() {
+  let bestIndex = 0;
+  for (let i = 1; i < analysisQueue.length; i += 1) {
+    if (analysisQueue[i].priority < analysisQueue[bestIndex].priority) {
+      bestIndex = i;
+      if (analysisQueue[bestIndex].priority === 0) {
+        break;
+      }
+    }
   }
-  const job = analysisQueue.shift();
-  analysisActive = true;
-  runAnalysisJob(job).finally(() => {
-    analysisActive = false;
-    pumpAnalysisQueue();
-  });
+  return analysisQueue.splice(bestIndex, 1)[0];
+}
+
+function pumpAnalysisQueue() {
+  while (activeAnalyses < MAX_CONCURRENT_ANALYSES && analysisQueue.length > 0) {
+    const job = dequeueNextJob();
+    activeAnalyses += 1;
+    runAnalysisJob(job).finally(() => {
+      activeAnalyses -= 1;
+      pumpAnalysisQueue();
+    });
+  }
 }
 
 async function runAnalysisJob(job) {
@@ -226,7 +247,6 @@ async function runAnalysisJob(job) {
     let attempt = 0;
     while (true) {
       await waitForAnalysisStartSlot();
-      analysisStartTimestamps.push(Date.now());
       outcome = await analyzeWithBackend(job.body);
       const retryable = outcome?.result?.retryable === true;
       if (!retryable || attempt >= MAX_RETRYABLE_RETRIES) {
@@ -253,18 +273,19 @@ async function runAnalysisJob(job) {
       )
     });
   } finally {
-    if (dedupeInFlight.get(job.key) === job.promise) {
+    if (dedupeInFlight.get(job.key)?.promise === job.promise) {
       dedupeInFlight.delete(job.key);
     }
   }
 }
 
-function scheduleAnalysis(payload) {
+function scheduleAnalysis(payload, rawPriority = 2) {
   const prepared = prepareAnalyzeBody(payload);
   if (!prepared.ok) {
     return Promise.resolve(prepared);
   }
 
+  const priority = normalizePriority(rawPriority);
   const key = analysisDedupeKey(prepared.body);
   const cached = dedupeResults.get(key);
   if (cached) {
@@ -273,7 +294,10 @@ function scheduleAnalysis(payload) {
 
   const existing = dedupeInFlight.get(key);
   if (existing) {
-    return existing;
+    if (priority < existing.job.priority) {
+      existing.job.priority = priority;
+    }
+    return existing.promise;
   }
 
   let resolve;
@@ -283,11 +307,12 @@ function scheduleAnalysis(payload) {
   const job = {
     key,
     body: prepared.body,
+    priority,
     generation: progressGeneration,
     promise,
     resolve
   };
-  dedupeInFlight.set(key, promise);
+  dedupeInFlight.set(key, { promise, job });
   analysisQueue.push(job);
   pumpAnalysisQueue();
   return promise;
@@ -473,7 +498,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       if (message?.type === "ANALYZE_TEXT") {
-        const result = await scheduleAnalysis(message.payload);
+        const result = await scheduleAnalysis(message.payload, message.priority);
         sendResponse(result);
         return;
       }

@@ -3,12 +3,36 @@
   const WRAPPED_ATTR = "data-spoilershield-wrapped";
   const BATCH_SIZE = 20;
   const MAX_PENDING_ANALYSES = 2;
+  const SHADOW_STYLE_TEXT = `
+.ss-blur-target { transition: filter 0.2s ease, opacity 0.2s ease; }
+.ss-blur-target.ss-is-blurred { filter: blur(8px); opacity: 0.72; user-select: none; pointer-events: none; }
+.ss-banner { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 8px 0; padding: 8px 12px; border-radius: 8px; border: 1px solid #334155; background-color: #0f172a; color: #f8fafc; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 12px; font-weight: 500; line-height: 1.35; pointer-events: auto; user-select: auto; position: relative; z-index: 2; }
+.ss-banner[hidden] { display: none; }
+.ss-banner--checking { border-color: #38bdf8; background-color: rgba(15, 23, 42, 0.96); }
+.ss-banner--potential { border-color: #f59e0b; background-color: rgba(41, 29, 7, 0.96); }
+.ss-banner--major { border-color: #ef4444; background-color: rgba(48, 12, 16, 0.96); }
+.ss-banner--revealed { border-color: #475569; background-color: rgba(15, 23, 42, 0.88); color: #cbd5e1; }
+.ss-banner__info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 180px; }
+.ss-banner__title { font-weight: 700; font-size: 12px; color: #f8fafc; }
+.ss-banner--potential .ss-banner__title { color: #fcd34d; }
+.ss-banner--major .ss-banner__title { color: #fca5a5; }
+.ss-banner--checking .ss-banner__title { color: #7dd3fc; }
+.ss-banner--revealed .ss-banner__title { color: #cbd5e1; }
+.ss-banner__reason { font-size: 11px; color: #cbd5e1; }
+.ss-btn { box-sizing: border-box; appearance: none; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; padding: 5px 10px; background-color: #1e293b; color: #f8fafc; font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1.2; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+`;
 
   let protectionEnabled = true;
   let protectedShows = [];
   let observer = null;
   let scanScheduled = false;
+  let lastHref = window.location.href;
   const pendingNodes = new Set();
+  const inFlightElements = new Set();
+  const scannedTextByElement = new WeakMap();
+  const scannedIdByElement = new WeakMap();
+  let observedShadowRoots = new WeakSet();
+  const styledShadowRoots = new WeakSet();
   const analysisWaitQueue = [];
   let pendingAnalyses = 0;
   const counts = { posts: 0, comments: 0, flagged: 0 };
@@ -35,6 +59,15 @@
         }
       }
     }
+    if (container.shadowRoot) {
+      ensureShadowStyles(container.shadowRoot);
+      for (const selector of selectors) {
+        const candidate = container.shadowRoot.querySelector(selector);
+        if (candidate) {
+          return candidate;
+        }
+      }
+    }
     return null;
   }
 
@@ -42,11 +75,30 @@
     return window.location.hostname === "old.reddit.com";
   }
 
+  function isLegacyNewReddit() {
+    return (
+      window.location.hostname === "new.reddit.com" &&
+      !document.querySelector("shreddit-post, shreddit-comment") &&
+      Boolean(document.querySelector('[data-testid="post-container"], [data-testid="comment"]'))
+    );
+  }
+
   function getSelectors() {
     if (isOldReddit()) {
       return { post: ".thing.link", comment: ".thing.comment" };
     }
+    if (isLegacyNewReddit()) {
+      return {
+        post: '[data-testid="post-container"]',
+        comment: '[data-testid="comment"]'
+      };
+    }
     return { post: "shreddit-post", comment: "shreddit-comment" };
+  }
+
+  function getSubredditFromLocation() {
+    const match = window.location.pathname.match(/^\/r\/([^/]+)/i);
+    return match ? `r/${match[1]}` : "";
   }
 
   function getSubredditForElement(el) {
@@ -76,7 +128,35 @@
       const bodyEl = queryOwnElement(el, [".expando .md"], ".thing.link");
       const title = cleanText(titleEl?.textContent);
       const body = cleanText(bodyEl?.textContent);
-      const subreddit = getSubredditForElement(el);
+      const subreddit = getSubredditForElement(el) || getSubredditFromLocation();
+      return {
+        kind: "post",
+        id,
+        subreddit,
+        title,
+        body,
+        text: cleanText(`${title} ${body}`),
+        element: el,
+        primaryTarget: titleEl || bodyEl,
+        extraTargets: titleEl && bodyEl ? [bodyEl] : []
+      };
+    }
+
+    if (isLegacyNewReddit()) {
+      const id = el.getAttribute("id") || "";
+      const titleEl = queryOwnElement(
+        el,
+        ["h3", '[data-adclicklocation="title"] h3', '[data-testid="post-title"]'],
+        '[data-testid="post-container"]'
+      );
+      const bodyEl = queryOwnElement(
+        el,
+        ['[data-click-id="text"] .RichTextJSON-root', '[data-testid="post-rtjson-content"]', ".RichTextJSON-root"],
+        '[data-testid="post-container"]'
+      );
+      const title = cleanText(titleEl?.textContent);
+      const body = cleanText(bodyEl?.textContent);
+      const subreddit = getSubredditFromLocation();
       return {
         kind: "post",
         id,
@@ -103,7 +183,7 @@
     );
     const title = cleanText(titleEl?.textContent || el.getAttribute("post-title"));
     const body = cleanText(bodyEl?.textContent);
-    const subreddit = getSubredditForElement(el);
+    const subreddit = getSubredditForElement(el) || getSubredditFromLocation();
 
     return {
       kind: "post",
@@ -121,7 +201,11 @@
   function extractCommentData(el) {
     const { post } = getSelectors();
     const parentPost = el.closest(post);
-    const subreddit = getSubredditForElement(parentPost);
+    const subreddit =
+      getSubredditForElement(el) ||
+      getSubredditForElement(parentPost) ||
+      getSubredditFromLocation() ||
+      getSubredditForElement(document.querySelector(post));
 
     if (isOldReddit()) {
       const id = el.getAttribute("data-fullname") || "";
@@ -129,6 +213,24 @@
         el,
         [".entry > form .usertext-body .md", ".usertext-body .md"],
         ".thing.comment"
+      );
+      return {
+        kind: "comment",
+        id,
+        subreddit,
+        text: cleanText(bodyEl?.textContent),
+        element: el,
+        primaryTarget: bodyEl,
+        extraTargets: []
+      };
+    }
+
+    if (isLegacyNewReddit()) {
+      const id = el.getAttribute("id") || "";
+      const bodyEl = queryOwnElement(
+        el,
+        ['[data-testid="comment"] > div .RichTextJSON-root', ".RichTextJSON-root"],
+        '[data-testid="comment"]'
       );
       return {
         kind: "comment",
@@ -195,9 +297,28 @@
     return "";
   }
 
+  function ensureShadowStyles(rootNode) {
+    if (!(rootNode instanceof ShadowRoot) || styledShadowRoots.has(rootNode)) {
+      return;
+    }
+    styledShadowRoots.add(rootNode);
+    if (rootNode.querySelector('style[data-spoilershield-styles="true"]')) {
+      return;
+    }
+    const style = document.createElement("style");
+    style.setAttribute("data-spoilershield-styles", "true");
+    style.textContent = SHADOW_STYLE_TEXT;
+    rootNode.appendChild(style);
+  }
+
   function ensureWrappedTarget(targetEl) {
     if (!targetEl) {
       return null;
+    }
+
+    const rootNode = targetEl.getRootNode();
+    if (rootNode instanceof ShadowRoot) {
+      ensureShadowStyles(rootNode);
     }
 
     const existing = targetEl.querySelector(":scope > .ss-blur-target");
@@ -217,6 +338,47 @@
     targetEl.setAttribute(WRAPPED_ATTR, "true");
 
     return { container: targetEl, blurEl: blurWrapper };
+  }
+
+  function insertBannerForTarget(banner, wrapped) {
+    const anchor = wrapped.container.closest("a");
+    if (anchor && anchor.parentNode) {
+      const slotName = anchor.getAttribute("slot");
+      if (slotName && !banner.hasAttribute("slot")) {
+        banner.setAttribute("slot", slotName);
+      }
+      anchor.parentNode.insertBefore(banner, anchor);
+      return;
+    }
+    wrapped.container.insertBefore(banner, wrapped.blurEl);
+  }
+
+  function cleanupProtectedItem(element) {
+    const existing = protectedItems.get(element);
+    if (!existing) {
+      return;
+    }
+    if (existing.ui?.banner?.isConnected) {
+      existing.ui.banner.remove();
+    }
+    for (const blurEl of existing.blurTargets || []) {
+      blurEl.classList.remove("ss-is-blurred");
+      if (
+        blurEl.tagName === "SPAN" &&
+        blurEl.classList.contains("ss-blur-target") &&
+        blurEl.parentElement?.hasAttribute(WRAPPED_ATTR)
+      ) {
+        const host = blurEl.parentElement;
+        while (blurEl.firstChild) {
+          host.insertBefore(blurEl.firstChild, blurEl);
+        }
+        blurEl.remove();
+        host.removeAttribute(WRAPPED_ATTR);
+      } else {
+        blurEl.classList.remove("ss-blur-target");
+      }
+    }
+    protectedItems.delete(element);
   }
 
   function createBanner(item) {
@@ -330,6 +492,10 @@
 
     const extraBlurEls = data.extraTargets
       .map((el) => {
+        const rootNode = el.getRootNode();
+        if (rootNode instanceof ShadowRoot) {
+          ensureShadowStyles(rootNode);
+        }
         el.classList.add("ss-blur-target");
         return el;
       })
@@ -337,6 +503,9 @@
 
     const item = {
       element: data.element,
+      id: data.id || "",
+      primaryTarget: data.primaryTarget,
+      analysisVersion: 1,
       classification: "CHECKING",
       show: matchedShow.show,
       reason: `Temporarily blurred while checking against S${matchedShow.season}E${matchedShow.episode}.`,
@@ -347,19 +516,82 @@
     };
 
     item.ui = createBanner(item);
-    item.payload = {
+    const payload = {
       text: data.text,
       show: matchedShow.show,
       contentType: data.kind,
       subreddit: data.subreddit || null
     };
-    wrapped.container.insertBefore(item.ui.banner, wrapped.blurEl);
+    insertBannerForTarget(item.ui.banner, wrapped);
     protectedItems.set(data.element, item);
     renderProtectionItem(item);
 
     counts.flagged += 1;
-    analysisWaitQueue.push(item);
+    analysisWaitQueue.push({ item, version: item.analysisVersion, payload });
     pumpAnalysisSends();
+  }
+
+  function isRequestCurrent(item, version) {
+    return (
+      Boolean(item?.element?.isConnected) &&
+      protectedItems.get(item.element) === item &&
+      item.analysisVersion === version
+    );
+  }
+
+  function getElementPriority(el) {
+    if (!el || typeof el.getBoundingClientRect !== "function") {
+      return 2;
+    }
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      return 2;
+    }
+    const viewportHeight =
+      window.innerHeight || document.documentElement.clientHeight || 0;
+    const viewportWidth =
+      window.innerWidth || document.documentElement.clientWidth || 0;
+    if (
+      rect.bottom > 0 &&
+      rect.top < viewportHeight &&
+      rect.right > 0 &&
+      rect.left < viewportWidth
+    ) {
+      return 0;
+    }
+    const nearThreshold = viewportHeight + Math.max(viewportHeight, 800);
+    if (rect.top >= viewportHeight && rect.top <= nearThreshold) {
+      return 1;
+    }
+    return 2;
+  }
+
+  function dequeueNextAnalysisRequest() {
+    let bestIndex = -1;
+    let bestPriority = 3;
+
+    for (let i = 0; i < analysisWaitQueue.length; i += 1) {
+      const candidate = analysisWaitQueue[i];
+      if (!isRequestCurrent(candidate?.item, candidate?.version)) {
+        analysisWaitQueue.splice(i, 1);
+        i -= 1;
+        continue;
+      }
+      const priority = getElementPriority(candidate.item.element);
+      if (priority < bestPriority) {
+        bestPriority = priority;
+        bestIndex = i;
+        if (bestPriority === 0) {
+          break;
+        }
+      }
+    }
+
+    if (bestIndex === -1) {
+      return null;
+    }
+    const [selected] = analysisWaitQueue.splice(bestIndex, 1);
+    return { request: selected, priority: bestPriority };
   }
 
   function pumpAnalysisSends() {
@@ -368,28 +600,28 @@
     }
 
     while (pendingAnalyses < MAX_PENDING_ANALYSES && analysisWaitQueue.length > 0) {
-      const item = analysisWaitQueue.shift();
-      if (!item.element.isConnected) {
-        protectedItems.delete(item.element);
-        continue;
+      const next = dequeueNextAnalysisRequest();
+      if (!next) {
+        break;
       }
       pendingAnalyses += 1;
-      sendAnalysis(item).finally(() => {
+      sendAnalysis(next.request, next.priority).finally(() => {
         pendingAnalyses -= 1;
         pumpAnalysisSends();
       });
     }
   }
 
-  async function sendAnalysis(item) {
+  async function sendAnalysis(request, priority = 2) {
+    const { item, version, payload } = request;
     try {
       const response = await chrome.runtime.sendMessage({
         type: "ANALYZE_TEXT",
-        payload: item.payload
+        payload,
+        priority
       });
 
-      if (!item.element.isConnected) {
-        protectedItems.delete(item.element);
+      if (!isRequestCurrent(item, version)) {
         return;
       }
 
@@ -405,8 +637,7 @@
         item.source = "fallback";
       }
     } catch (error) {
-      if (!item.element.isConnected) {
-        protectedItems.delete(item.element);
+      if (!isRequestCurrent(item, version)) {
         return;
       }
       console.error("[SpoilerShield] Failed to analyze item:", error);
@@ -422,49 +653,140 @@
     const { post, comment } = getSelectors();
     const targets = [];
 
-    if (!root || (root.nodeType !== Node.ELEMENT_NODE && root !== document)) {
-      return targets;
-    }
+    function walk(node) {
+      if (
+        !node ||
+        (node.nodeType !== Node.ELEMENT_NODE &&
+          node !== document &&
+          !(node instanceof ShadowRoot))
+      ) {
+        return;
+      }
 
-    if (root.nodeType === Node.ELEMENT_NODE) {
-      if (root.matches(post)) {
-        targets.push({ kind: "post", element: root });
-      } else if (root.matches(comment)) {
-        targets.push({ kind: "comment", element: root });
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        if (node.matches(post)) {
+          targets.push({ kind: "post", element: node });
+        } else if (node.matches(comment)) {
+          targets.push({ kind: "comment", element: node });
+        }
+        if (node.shadowRoot) {
+          observeShadowRoot(node.shadowRoot);
+          walk(node.shadowRoot);
+        }
+      }
+
+      node.querySelectorAll(post).forEach((el) => {
+        targets.push({ kind: "post", element: el });
+      });
+
+      node.querySelectorAll(comment).forEach((el) => {
+        targets.push({ kind: "comment", element: el });
+      });
+
+      const candidates = node.querySelectorAll("*");
+      for (const el of candidates) {
+        if (el.tagName.includes("-") && el.shadowRoot) {
+          observeShadowRoot(el.shadowRoot);
+          walk(el.shadowRoot);
+        }
       }
     }
 
-    root.querySelectorAll(post).forEach((el) => {
-      targets.push({ kind: "post", element: el });
-    });
-
-    root.querySelectorAll(comment).forEach((el) => {
-      targets.push({ kind: "comment", element: el });
-    });
-
+    walk(root);
     return targets;
   }
 
   function processTarget(target) {
     const { kind, element } = target;
-    if (!element.isConnected || element.hasAttribute(SCANNED_ATTR)) {
+    if (!element.isConnected) {
       return;
     }
 
     const data =
       kind === "post" ? extractPostData(element) : extractCommentData(element);
 
-    // Wait until Reddit finishes filling in the text before marking scanned.
-    if (!data.text) {
+    // Wait until Reddit mounts a renderable target and text before marking scanned.
+    if (!data.text || !data.primaryTarget) {
+      return;
+    }
+
+    let existingProtected = protectedItems.get(element);
+    const prevId = existingProtected?.id || scannedIdByElement.get(element) || "";
+    if (prevId && data.id && prevId !== data.id) {
+      if (existingProtected) {
+        cleanupProtectedItem(element);
+        existingProtected = null;
+      }
+      element.removeAttribute(SCANNED_ATTR);
+      scannedTextByElement.delete(element);
+      scannedIdByElement.delete(element);
+    }
+
+    const alreadyScanned = element.hasAttribute(SCANNED_ATTR);
+    const textUnchanged =
+      alreadyScanned && scannedTextByElement.get(element) === data.text;
+    const primaryTargetUnchanged =
+      !existingProtected || existingProtected.primaryTarget === data.primaryTarget;
+
+    if (textUnchanged && primaryTargetUnchanged) {
       return;
     }
 
     element.setAttribute(SCANNED_ATTR, "true");
+    scannedTextByElement.set(element, data.text);
+    scannedIdByElement.set(element, data.id || "");
 
-    if (kind === "post") {
-      counts.posts += 1;
-    } else {
-      counts.comments += 1;
+    if (!alreadyScanned) {
+      if (kind === "post") {
+        counts.posts += 1;
+      } else {
+        counts.comments += 1;
+      }
+    }
+
+    if (existingProtected) {
+      if (existingProtected.primaryTarget !== data.primaryTarget) {
+        cleanupProtectedItem(element);
+      } else {
+        const matchedShow = findMatchingShow(data);
+        if (!matchedShow) {
+          cleanupProtectedItem(element);
+          return;
+        }
+
+        for (const extraEl of data.extraTargets) {
+          if (!existingProtected.blurTargets.includes(extraEl)) {
+            const rootNode = extraEl.getRootNode();
+            if (rootNode instanceof ShadowRoot) {
+              ensureShadowStyles(rootNode);
+            }
+            extraEl.classList.add("ss-blur-target");
+            existingProtected.blurTargets.push(extraEl);
+          }
+        }
+
+        existingProtected.analysisVersion += 1;
+        existingProtected.classification = "CHECKING";
+        existingProtected.show = matchedShow.show;
+        existingProtected.reason = `Temporarily blurred while checking updated content against S${matchedShow.season}E${matchedShow.episode}.`;
+        existingProtected.source = "";
+        existingProtected.userRevealed = false;
+        renderProtectionItem(existingProtected);
+
+        const payload = {
+          text: data.text,
+          show: matchedShow.show,
+          contentType: data.kind,
+          subreddit: data.subreddit || null
+        };
+        analysisWaitQueue.push({
+          item: existingProtected,
+          version: existingProtected.analysisVersion,
+          payload
+        });
+        pumpAnalysisSends();
+        return;
+      }
     }
 
     const matchedShow = findMatchingShow(data);
@@ -474,27 +796,34 @@
   }
 
   async function processTargetsInBatches(targets) {
-    for (let i = 0; i < targets.length; i += BATCH_SIZE) {
-      if (!protectionEnabled) {
-        return;
-      }
+    try {
+      for (let i = 0; i < targets.length; i += BATCH_SIZE) {
+        if (!protectionEnabled) {
+          return;
+        }
 
-      const batch = targets.slice(i, i + BATCH_SIZE);
-      await new Promise((resolve) => {
-        requestAnimationFrame(() => {
-          if (!protectionEnabled) {
+        const batch = targets.slice(i, i + BATCH_SIZE);
+        await new Promise((resolve) => {
+          requestAnimationFrame(() => {
+            if (!protectionEnabled) {
+              resolve();
+              return;
+            }
+            for (const target of batch) {
+              inFlightElements.delete(target.element);
+              processTarget(target);
+            }
             resolve();
-            return;
-          }
-          for (const target of batch) {
-            processTarget(target);
-          }
-          resolve();
+          });
         });
-      });
 
-      if (globalThis.scheduler?.yield) {
-        await scheduler.yield();
+        if (globalThis.scheduler?.yield) {
+          await scheduler.yield();
+        }
+      }
+    } finally {
+      for (const target of targets) {
+        inFlightElements.delete(target.element);
       }
     }
   }
@@ -511,8 +840,12 @@
 
     for (const node of pendingNodes) {
       for (const target of collectTargets(node)) {
-        if (!uniqueElements.has(target.element)) {
+        if (
+          !uniqueElements.has(target.element) &&
+          !inFlightElements.has(target.element)
+        ) {
           uniqueElements.add(target.element);
+          inFlightElements.add(target.element);
           targets.push(target);
         }
       }
@@ -520,6 +853,9 @@
     pendingNodes.clear();
 
     if (targets.length > 0) {
+      targets.sort(
+        (a, b) => getElementPriority(a.element) - getElementPriority(b.element)
+      );
       processTargetsInBatches(targets).catch((error) => {
         console.error("[SpoilerShield] Error scanning batch:", error);
       });
@@ -538,43 +874,150 @@
     }
   }
 
+  function isSpoilerShieldElement(el) {
+    if (!(el instanceof Element)) {
+      return false;
+    }
+    return (
+      el.classList.contains("ss-banner") ||
+      el.classList.contains("ss-blur-target") ||
+      el.getAttribute("data-spoilershield-styles") === "true" ||
+      Boolean(el.closest(".ss-banner, .ss-blur-target"))
+    );
+  }
+
+  function findOwnerAcrossShadowRoots(startEl, commentSelector, postSelector) {
+    let current = startEl;
+
+    while (current) {
+      if (current.nodeType === Node.ELEMENT_NODE) {
+        const owner =
+          current.closest(commentSelector) || current.closest(postSelector);
+        if (owner) {
+          return owner;
+        }
+      }
+
+      const root = current.getRootNode?.();
+      if (root instanceof ShadowRoot && root.host) {
+        current = root.host;
+      } else {
+        break;
+      }
+    }
+
+    return null;
+  }
+
+  function resolveOwnerForNode(node) {
+    const { post, comment } = getSelectors();
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      if (isSpoilerShieldElement(node)) {
+        return null;
+      }
+      return findOwnerAcrossShadowRoots(node, comment, post) || node;
+    }
+    if (node.nodeType === Node.TEXT_NODE) {
+      const startEl =
+        node.parentElement ||
+        (node.parentNode instanceof ShadowRoot ? node.parentNode.host : null);
+      if (!startEl || isSpoilerShieldElement(startEl)) {
+        return null;
+      }
+      return findOwnerAcrossShadowRoots(startEl, comment, post);
+    }
+    return null;
+  }
+
+  function handleMutations(mutations) {
+    if (!protectionEnabled) {
+      return;
+    }
+
+    if (window.location.href !== lastHref) {
+      lastHref = window.location.href;
+      refreshAllProtectedItems();
+      queueScan(document);
+    }
+
+    for (const mutation of mutations) {
+      if (isSpoilerShieldElement(mutation.target)) {
+        continue;
+      }
+
+      if (mutation.type === "characterData") {
+        const owner = resolveOwnerForNode(mutation.target);
+        if (owner) {
+          queueScan(owner);
+        }
+        continue;
+      }
+
+      if (mutation.type !== "childList" || mutation.addedNodes.length === 0) {
+        continue;
+      }
+
+      for (const node of mutation.addedNodes) {
+        if (node.nodeType === Node.ELEMENT_NODE && isSpoilerShieldElement(node)) {
+          continue;
+        }
+        const owner = resolveOwnerForNode(node);
+        if (owner) {
+          queueScan(owner);
+        }
+      }
+    }
+  }
+
+  function observeShadowRoot(shadowRoot) {
+    if (!observer || !(shadowRoot instanceof ShadowRoot) || observedShadowRoots.has(shadowRoot)) {
+      return;
+    }
+    observedShadowRoots.add(shadowRoot);
+    observer.observe(shadowRoot, {
+      childList: true,
+      subtree: true,
+      characterData: true
+    });
+  }
+
+  function observeExistingShadowRoots(root) {
+    if (!observer || !root) {
+      return;
+    }
+    const elements = root.querySelectorAll("*");
+    for (const el of elements) {
+      if (el.tagName.includes("-") && el.shadowRoot) {
+        observeShadowRoot(el.shadowRoot);
+        observeExistingShadowRoots(el.shadowRoot);
+      }
+    }
+  }
+
   function startObserver() {
     if (observer || !document.body) {
       return;
     }
 
-    observer = new MutationObserver((mutations) => {
-      if (!protectionEnabled) {
-        return;
-      }
-
-      for (const mutation of mutations) {
-        if (mutation.type !== "childList" || mutation.addedNodes.length === 0) {
-          continue;
-        }
-
-        for (const node of mutation.addedNodes) {
-          if (node.nodeType === Node.ELEMENT_NODE) {
-            const { post, comment } = getSelectors();
-            const owner =
-              node.closest?.(post) || node.closest?.(comment) || node;
-            queueScan(owner);
-          }
-        }
-      }
-    });
+    observedShadowRoots = new WeakSet();
+    observer = new MutationObserver(handleMutations);
 
     observer.observe(document.body, {
       childList: true,
-      subtree: true
+      subtree: true,
+      characterData: true
     });
+
+    observeExistingShadowRoots(document);
   }
 
   function stopObserver() {
     if (observer) {
       observer.disconnect();
       observer = null;
+      observedShadowRoots = new WeakSet();
       pendingNodes.clear();
+      inFlightElements.clear();
       scanScheduled = false;
     }
   }
@@ -623,11 +1066,22 @@
   }
 
   function rescanUnprotectedElements() {
-    document.querySelectorAll(`[${SCANNED_ATTR}]`).forEach((el) => {
-      if (!protectedItems.has(el)) {
-        el.removeAttribute(SCANNED_ATTR);
-      }
-    });
+    function clearScannedInRoot(root) {
+      root.querySelectorAll(`[${SCANNED_ATTR}]`).forEach((el) => {
+        if (!protectedItems.has(el)) {
+          el.removeAttribute(SCANNED_ATTR);
+          scannedTextByElement.delete(el);
+          scannedIdByElement.delete(el);
+        }
+      });
+      root.querySelectorAll("*").forEach((el) => {
+        if (el.tagName.includes("-") && el.shadowRoot) {
+          clearScannedInRoot(el.shadowRoot);
+        }
+      });
+    }
+
+    clearScannedInRoot(document);
     queueScan(document);
   }
 
@@ -686,6 +1140,20 @@
       console.error("[SpoilerShield] Content script failed to initialize:", error);
     }
   }
+
+  function handleNavigationChange() {
+    if (window.location.href === lastHref) {
+      return;
+    }
+    lastHref = window.location.href;
+    refreshAllProtectedItems();
+    if (protectionEnabled) {
+      queueScan(document);
+    }
+  }
+
+  window.addEventListener("popstate", handleNavigationChange);
+  window.addEventListener("hashchange", handleNavigationChange);
 
   init();
 })();
