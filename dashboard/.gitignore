@@ -1,0 +1,17 @@
+# Dependencies
+node_modules
+
+# Production build output
+dist
+dist-ssr
+
+# Local environment variables (keep secrets & local URLs out of git)
+.env
+.env.local
+.env.*.local
+
+# Logs & editor files
+*.log
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
