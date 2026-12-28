@@ -2,28 +2,211 @@ import os
 import re
 
 from schemas import AnalyzeRequest, AnalyzeResponse, ProtectedShow
-from services import gemini_classifier
+from services import gemini_classifier, reference_data
 
 MAJOR_KEYWORDS = ("dies", "died", "dead", "kills", "killed", "death", "finale", "twist")
 SAFE_KEYWORDS = ("no spoilers", "trailer", "cast", "release date", "merch", "fan art")
 SEASON_PATTERN = re.compile(r"\b(?:season\s*|s)(\d{1,2})\b", re.IGNORECASE)
 EPISODE_PATTERN = re.compile(r"\b(?:episode\s*|ep\.?\s*|e)(\d{1,3})\b", re.IGNORECASE)
 
+# Whole-text labels that are SpoilerShield chrome, not viewer discussion.
+_EXACT_STATUS_TEXTS = {
+    "ai unavailable",
+    "ai check unavailable",
+    "kept blurred for manual review.",
+    "kept blurred for review.",
+    "gemini api key is not configured on the backend. kept blurred for manual review.",
+    "ai temporarily unavailable (quota/rate limit cooldown). kept blurred for manual review.",
+    "local gemini rpm limit reached. retrying shortly; kept blurred for manual review.",
+    "gemini sdk is not installed on the backend. kept blurred for manual review.",
+    "ai check timed out. kept blurred for manual review.",
+    "gemini api quota or rate limit exceeded. kept blurred for manual review.",
+    "ai check failed or returned an invalid response. kept blurred for manual review.",
+    "this text does not match any show in your protected list.",
+    "backend unavailable or returned an error. kept blurred for manual review.",
+    "backend check timed out. kept blurred for manual review.",
+    "backend returned no result. kept blurred for manual review.",
+    "extension messaging error. kept blurred for manual review.",
+    "no text available to check. kept blurred for review.",
+    "system-generated ai status text is not a spoiler verdict. kept blurred for manual review.",
+}
+
+# Distinctive system sentences. Ordinary posts that merely mention an AI
+# problem do not match these, and any real leftover words keep normal classification.
+_STATUS_PATTERNS = (
+    re.compile(r"gemini api key is not configured on the backend", re.IGNORECASE),
+    re.compile(r"ai temporarily unavailable \(quota/rate limit cooldown\)", re.IGNORECASE),
+    re.compile(r"local gemini rpm limit reached", re.IGNORECASE),
+    re.compile(r"gemini sdk is not installed on the backend", re.IGNORECASE),
+    re.compile(r"\bai check timed out\b", re.IGNORECASE),
+    re.compile(r"gemini api quota or rate limit exceeded", re.IGNORECASE),
+    re.compile(r"ai check failed or returned an invalid response", re.IGNORECASE),
+    re.compile(r"invalid classifier_mode '[^']{0,40}' on the backend", re.IGNORECASE),
+    re.compile(r"this text does not match any show in your protected list", re.IGNORECASE),
+    re.compile(r"backend unavailable or returned an error", re.IGNORECASE),
+    re.compile(r"backend check timed out", re.IGNORECASE),
+    re.compile(r"backend returned no result", re.IGNORECASE),
+    re.compile(r"extension messaging error", re.IGNORECASE),
+    re.compile(r"no text available to check", re.IGNORECASE),
+    re.compile(r"kept blurred for (?:manual )?review", re.IGNORECASE),
+    re.compile(
+        r"temporarily blurred while checking(?: updated content)? against s\d{1,2}\s*e\d{1,3}",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"re-checking against updated progress \(s\d{1,2}\s*e\d{1,3}\)",
+        re.IGNORECASE,
+    ),
+    re.compile(r"spoilershield:\s*checking for spoilers\s*\([^)]{1,80}\)", re.IGNORECASE),
+    re.compile(
+        r"spoilershield:\s*revealed\s*[—\-–]\s*ai check was unavailable\s*\([^)]{1,80}\)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bai check unavailable\b(?:\s*[—\-–:]\s*[^.,!;?]{1,80})?",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"system-generated ai status text is not a spoiler verdict",
+        re.IGNORECASE,
+    ),
+)
+
+_STATUS_LEFTOVER_WORDS = {
+    "a",
+    "an",
+    "the",
+    "for",
+    "to",
+    "of",
+    "and",
+    "or",
+    "review",
+    "reveal",
+    "hide",
+    "again",
+    "spoiler",
+    "spoilers",
+    "shield",
+    "spoilershield",
+    "checking",
+    "manual",
+    "kept",
+    "blurred",
+    "ai",
+    "unavailable",
+    "source",
+    "mock",
+    "gemini",
+    "cached",
+    "cache",
+    "fallback",
+}
+
+SYSTEM_STATUS_REASON = (
+    "System-generated AI status text is not a spoiler verdict. "
+    "Kept blurred for manual review."
+)
+
+
+def _compact(value: str) -> str:
+    return "".join(ch for ch in value.lower() if ch.isalnum())
+
+
+def _aliases_for_show(show_name: str) -> list[str]:
+    try:
+        ref = reference_data.get_show_reference(show_name)
+    except Exception:
+        return []
+    if ref is None:
+        return []
+    return [alias.strip() for alias in ref.aliases if alias and alias.strip()]
+
+
+def _label_matches_show(label: str, show_name: str, aliases: list[str]) -> bool:
+    requested = label.strip().lower()
+    if not requested:
+        return False
+    candidates = [show_name, *aliases]
+    if any(requested == candidate.strip().lower() for candidate in candidates):
+        return True
+    requested_slug = _compact(label)
+    if len(requested_slug) < 4:
+        return False
+    return any(
+        len(_compact(candidate)) >= 4 and _compact(candidate) == requested_slug
+        for candidate in candidates
+    )
+
+
+def _subreddit_slug(subreddit: str | None) -> str:
+    if not subreddit:
+        return ""
+    raw = subreddit.strip()
+    if raw.lower().startswith("r/"):
+        raw = raw[2:]
+    return _compact(raw)
+
+
+def _text_mentions_alias(text: str, alias: str) -> bool:
+    if len(_compact(alias)) < 4:
+        return False
+    pattern = re.compile(rf"(?<!\w){re.escape(alias.strip())}(?!\w)", re.IGNORECASE)
+    return pattern.search(text) is not None
+
+
+def _is_system_generated_status_text(text: str) -> bool:
+    """True only when the text is SpoilerShield's own status copy.
+
+    A longer discussion that quotes an error and then talks about the show
+    keeps its leftover words and is classified normally.
+    """
+    normalized = " ".join(text.split()).strip().lower()
+    if not normalized:
+        return False
+    if normalized.strip(" .!-") in _EXACT_STATUS_TEXTS or normalized in _EXACT_STATUS_TEXTS:
+        return True
+
+    remaining = normalized
+    matched = False
+    for pattern in _STATUS_PATTERNS:
+        if pattern.search(remaining):
+            matched = True
+            remaining = pattern.sub(" ", remaining)
+    if not matched:
+        return False
+
+    words = re.sub(r"[^a-z0-9]+", " ", remaining).split()
+    return all(word in _STATUS_LEFTOVER_WORDS for word in words)
+
 
 def find_target_show(
     request: AnalyzeRequest,
     protected_shows: list[ProtectedShow],
 ) -> ProtectedShow | None:
-    if request.show:
-        requested = request.show.strip().lower()
-        for item in protected_shows:
-            if item.show.lower() == requested:
+    prepared = [(item, _aliases_for_show(item.show)) for item in protected_shows]
+
+    if request.show and request.show.strip():
+        for item, aliases in prepared:
+            if _label_matches_show(request.show, item.show, aliases):
                 return item
 
     lower_text = request.text.lower()
-    for item in protected_shows:
+    for item, aliases in prepared:
         if item.show.lower() in lower_text:
             return item
+        if any(_text_mentions_alias(request.text, alias) for alias in aliases):
+            return item
+
+    subreddit_slug = _subreddit_slug(request.subreddit)
+    if len(subreddit_slug) >= 4:
+        for item, aliases in prepared:
+            names = [item.show, *aliases]
+            if any(
+                len(_compact(name)) >= 4 and _compact(name) == subreddit_slug
+                for name in names
+            ):
+                return item
 
     return None
 
@@ -125,16 +308,31 @@ def classify_with_mock(
     )
 
 
+def _system_status_response(show: str) -> AnalyzeResponse:
+    return AnalyzeResponse(
+        show=show,
+        classification="POTENTIAL_SPOILER",
+        reason=SYSTEM_STATUS_REASON,
+        confidence=0.0,
+        source="fallback",
+    )
+
+
 def classify_text(
     request: AnalyzeRequest,
     protected_shows: list[ProtectedShow],
 ) -> AnalyzeResponse:
     """Route classification to either mock rules or Gemini based on CLASSIFIER_MODE.
 
-    Text that does not match any protected show returns SAFE immediately without
-    calling Gemini to protect API quota and privacy.
+    Text that does not match a protected show by name, alias, or subreddit
+    returns SAFE without calling Gemini. That short-circuit does not apply to
+    system-generated AI status text, which stays blurred.
     """
     target = find_target_show(request, protected_shows)
+    if _is_system_generated_status_text(request.text):
+        show_name = target.show if target is not None else (request.show or "").strip() or "Unknown"
+        return _system_status_response(show_name)
+
     if target is None:
         return AnalyzeResponse(
             show=request.show or "Unknown",

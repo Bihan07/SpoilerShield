@@ -4,6 +4,7 @@
   const BATCH_SIZE = 20;
   const MAX_PENDING_ANALYSES = 6;
   const COMMENT_PRIORITY_OFFSET = 3;
+  const SETTINGS_REFRESH_INTERVAL_MS = 30000;
   const SHADOW_STYLE_TEXT = `
 .ss-blur-target { transition: filter 0.2s ease, opacity 0.2s ease; }
 .ss-blur-target.ss-is-blurred { filter: blur(8px); opacity: 0.72; user-select: none; pointer-events: none; }
@@ -28,6 +29,10 @@
 
   let protectionEnabled = true;
   let protectedShows = [];
+  let protectedShowsFingerprint = null;
+  let settingsRefreshTimer = null;
+  let settingsRefreshInFlight = false;
+  let pendingRescanOnResume = false;
   let observer = null;
   let scanScheduled = false;
   let lastHref = window.location.href;
@@ -125,13 +130,24 @@
     );
   }
 
+  function readCleanElementText(el) {
+    if (!el) {
+      return "";
+    }
+    const wrapped = el.querySelector?.(":scope > .ss-blur-target");
+    if (wrapped) {
+      return cleanText(wrapped.textContent);
+    }
+    return cleanText(el.textContent);
+  }
+
   function extractPostData(el) {
     if (isOldReddit()) {
       const id = el.getAttribute("data-fullname") || "";
       const titleEl = queryOwnElement(el, ["a.title"], ".thing.link");
       const bodyEl = queryOwnElement(el, [".expando .md"], ".thing.link");
-      const title = cleanText(titleEl?.textContent);
-      const body = cleanText(bodyEl?.textContent);
+      const title = readCleanElementText(titleEl);
+      const body = readCleanElementText(bodyEl);
       const subreddit = getSubredditForElement(el) || getSubredditFromLocation();
       return {
         kind: "post",
@@ -158,8 +174,8 @@
         ['[data-click-id="text"] .RichTextJSON-root', '[data-testid="post-rtjson-content"]', ".RichTextJSON-root"],
         '[data-testid="post-container"]'
       );
-      const title = cleanText(titleEl?.textContent);
-      const body = cleanText(bodyEl?.textContent);
+      const title = readCleanElementText(titleEl);
+      const body = readCleanElementText(bodyEl);
       const subreddit = getSubredditFromLocation();
       return {
         kind: "post",
@@ -185,8 +201,8 @@
       ['[slot="text-body"]', '[data-post-click-location="text-body"]', ".md"],
       "shreddit-post"
     );
-    const title = cleanText(titleEl?.textContent || el.getAttribute("post-title"));
-    const body = cleanText(bodyEl?.textContent);
+    const title = readCleanElementText(titleEl) || cleanText(el.getAttribute("post-title"));
+    const body = readCleanElementText(bodyEl);
     const subreddit = getSubredditForElement(el) || getSubredditFromLocation();
 
     return {
@@ -222,7 +238,7 @@
         kind: "comment",
         id,
         subreddit,
-        text: cleanText(bodyEl?.textContent),
+        text: readCleanElementText(bodyEl),
         element: el,
         primaryTarget: bodyEl,
         extraTargets: []
@@ -240,7 +256,7 @@
         kind: "comment",
         id,
         subreddit,
-        text: cleanText(bodyEl?.textContent),
+        text: readCleanElementText(bodyEl),
         element: el,
         primaryTarget: bodyEl,
         extraTargets: []
@@ -258,7 +274,7 @@
       kind: "comment",
       id,
       subreddit,
-      text: cleanText(bodyEl?.textContent),
+      text: readCleanElementText(bodyEl),
       element: el,
       primaryTarget: bodyEl,
       extraTargets: []
@@ -526,11 +542,15 @@
 
     const item = {
       element: data.element,
+      kind: data.kind,
       id: data.id || "",
       primaryTarget: data.primaryTarget,
       analysisVersion: 1,
       classification: "CHECKING",
       show: matchedShow.show,
+      matchedKey: normalizeShowKey(matchedShow.show),
+      matchedSeason: Number(matchedShow.season),
+      matchedEpisode: Number(matchedShow.episode),
       reason: `Temporarily blurred while checking against S${matchedShow.season}E${matchedShow.episode}.`,
       source: "",
       userRevealed: false,
@@ -803,8 +823,12 @@
         }
 
         existingProtected.analysisVersion += 1;
+        existingProtected.kind = data.kind;
         existingProtected.classification = "CHECKING";
         existingProtected.show = matchedShow.show;
+        existingProtected.matchedKey = normalizeShowKey(matchedShow.show);
+        existingProtected.matchedSeason = Number(matchedShow.season);
+        existingProtected.matchedEpisode = Number(matchedShow.episode);
         existingProtected.reason = `Temporarily blurred while checking updated content against S${matchedShow.season}E${matchedShow.episode}.`;
         existingProtected.source = "";
         existingProtected.userRevealed = false;
@@ -1071,24 +1095,219 @@
     }
   }
 
+  function normalizeShowKey(showName) {
+    return (typeof showName === "string" ? showName : "").trim().toLowerCase();
+  }
+
+  function normalizeShowList(shows) {
+    if (!Array.isArray(shows)) {
+      return [];
+    }
+    const normalized = [];
+    for (const entry of shows) {
+      const show = typeof entry?.show === "string" ? entry.show.trim() : "";
+      const season = Number(entry?.season);
+      const episode = Number(entry?.episode);
+      if (
+        !show ||
+        !Number.isInteger(season) ||
+        season < 1 ||
+        !Number.isInteger(episode) ||
+        episode < 0
+      ) {
+        continue;
+      }
+      normalized.push({ show, season, episode });
+    }
+    return normalized;
+  }
+
+  function fingerprintProtectedShows(shows) {
+    const rows = normalizeShowList(shows)
+      .map((entry) => ({
+        key: normalizeShowKey(entry.show),
+        season: entry.season,
+        episode: entry.episode
+      }))
+      .sort(
+        (a, b) =>
+          a.key.localeCompare(b.key) || a.season - b.season || a.episode - b.episode
+      );
+    return JSON.stringify(rows);
+  }
+
+  function reevaluateProtectedItemsForSettings() {
+    let queuedAny = false;
+
+    for (const [element, item] of Array.from(protectedItems.entries())) {
+      if (!element.isConnected) {
+        protectedItems.delete(element);
+        continue;
+      }
+
+      const kind = item.kind === "comment" ? "comment" : "post";
+      const data =
+        kind === "post" ? extractPostData(element) : extractCommentData(element);
+
+      if (!data.text || !data.primaryTarget) {
+        continue;
+      }
+
+      const matchedShow = findMatchingShow(data);
+      if (!matchedShow) {
+        // Show was removed (and item does not match any other protected show).
+        item.analysisVersion += 1;
+        cleanupProtectedItem(element);
+        continue;
+      }
+
+      const nextKey = normalizeShowKey(matchedShow.show);
+      const nextSeason = Number(matchedShow.season);
+      const nextEpisode = Number(matchedShow.episode);
+      const progressUnchanged =
+        item.matchedKey === nextKey &&
+        item.matchedSeason === nextSeason &&
+        item.matchedEpisode === nextEpisode;
+
+      if (progressUnchanged) {
+        continue;
+      }
+
+      if (item.primaryTarget !== data.primaryTarget) {
+        item.analysisVersion += 1;
+        cleanupProtectedItem(element);
+        applyTemporaryBlurAndAnalyze(data, matchedShow);
+        continue;
+      }
+
+      for (const extraEl of data.extraTargets) {
+        if (!item.blurTargets.includes(extraEl)) {
+          const rootNode = extraEl.getRootNode();
+          if (rootNode instanceof ShadowRoot) {
+            ensureShadowStyles(rootNode);
+          }
+          extraEl.classList.add("ss-blur-target");
+          item.blurTargets.push(extraEl);
+        }
+      }
+
+      item.analysisVersion += 1;
+      item.kind = data.kind;
+      item.show = matchedShow.show;
+      item.matchedKey = nextKey;
+      item.matchedSeason = nextSeason;
+      item.matchedEpisode = nextEpisode;
+      item.classification = "CHECKING";
+      item.reason = `Re-checking against updated progress (S${nextSeason}E${nextEpisode}).`;
+      item.source = "";
+      item.userRevealed = false;
+      renderProtectionItem(item);
+
+      analysisWaitQueue.push({
+        item,
+        version: item.analysisVersion,
+        payload: {
+          text: data.text,
+          show: matchedShow.show,
+          contentType: data.kind,
+          subreddit: data.subreddit || null
+        }
+      });
+      queuedAny = true;
+    }
+
+    if (queuedAny) {
+      pumpAnalysisSends();
+    }
+  }
+
+  function applyProtectedShowsUpdate(rawShows) {
+    const nextShows = normalizeShowList(rawShows);
+    const nextFingerprint = fingerprintProtectedShows(nextShows);
+
+    if (protectedShowsFingerprint === null) {
+      protectedShows = nextShows;
+      protectedShowsFingerprint = nextFingerprint;
+      return false;
+    }
+
+    if (nextFingerprint === protectedShowsFingerprint) {
+      return false;
+    }
+
+    const previousKeys = new Set(
+      protectedShows.map((entry) => normalizeShowKey(entry.show))
+    );
+    const hasNewShow = nextShows.some(
+      (entry) => !previousKeys.has(normalizeShowKey(entry.show))
+    );
+
+    protectedShows = nextShows;
+    protectedShowsFingerprint = nextFingerprint;
+
+    if (!protectionEnabled) {
+      pendingRescanOnResume = true;
+      return true;
+    }
+
+    reevaluateProtectedItemsForSettings();
+    if (hasNewShow) {
+      rescanUnprotectedElements();
+    }
+    return true;
+  }
+
   async function loadProtectedShows(forceRefresh = false) {
+    if (settingsRefreshInFlight) {
+      return;
+    }
+    settingsRefreshInFlight = true;
     try {
       const response = await chrome.runtime.sendMessage({
         type: "GET_SETTINGS",
         forceRefresh
       });
-      protectedShows = Array.isArray(response?.protectedShows)
-        ? response.protectedShows
-        : [];
 
-      if (protectedShows.length === 0) {
+      if (!response || !Array.isArray(response.protectedShows)) {
+        return;
+      }
+
+      if (response.backendOnline === true) {
+        applyProtectedShowsUpdate(response.protectedShows);
+        if (protectedShows.length === 0) {
+          console.warn(
+            "[SpoilerShield] Connected, but no protected shows are configured."
+          );
+        }
+        return;
+      }
+
+      // Backend is temporarily unreachable: preserve existing in-memory settings
+      // and protection; only seed from cache during initial load if empty.
+      if (protectedShowsFingerprint === null && response.protectedShows.length > 0) {
+        applyProtectedShowsUpdate(response.protectedShows);
+      } else if (protectedShows.length === 0) {
         console.warn(
           "[SpoilerShield] No protected shows loaded. Ensure backend is running on http://127.0.0.1:8000 and shows are configured."
         );
       }
     } catch (error) {
       console.error("[SpoilerShield] Failed to load protected shows:", error);
+    } finally {
+      settingsRefreshInFlight = false;
     }
+  }
+
+  function startSettingsRefreshTimer() {
+    if (settingsRefreshTimer !== null) {
+      return;
+    }
+    settingsRefreshTimer = window.setInterval(() => {
+      if (!protectionEnabled || document.visibilityState === "hidden") {
+        return;
+      }
+      loadProtectedShows(true);
+    }, SETTINGS_REFRESH_INTERVAL_MS);
   }
 
   function applyProtectionState(enabled) {
@@ -1097,8 +1316,15 @@
 
     if (enabled) {
       startObserver();
-      queueScan(document);
+      if (pendingRescanOnResume) {
+        pendingRescanOnResume = false;
+        reevaluateProtectedItemsForSettings();
+        rescanUnprotectedElements();
+      } else {
+        queueScan(document);
+      }
       pumpAnalysisSends();
+      loadProtectedShows(true);
     } else {
       stopObserver();
     }
@@ -1132,18 +1358,7 @@
     if (changes.cachedProtectedShows) {
       const nextShows = changes.cachedProtectedShows.newValue;
       if (Array.isArray(nextShows)) {
-        const previousKeys = new Set(
-          protectedShows.map((entry) => (entry?.show || "").trim().toLowerCase())
-        );
-        const hasNewShow = nextShows.some((entry) => {
-          const name = (entry?.show || "").trim().toLowerCase();
-          return name && !previousKeys.has(name);
-        });
-        protectedShows = nextShows;
-
-        if (protectionEnabled && hasNewShow) {
-          rescanUnprotectedElements();
-        }
+        applyProtectedShowsUpdate(nextShows);
       }
     }
 
@@ -1166,6 +1381,7 @@
         : true;
 
       await loadProtectedShows(false);
+      startSettingsRefreshTimer();
 
       console.log(
         `[SpoilerShield] Loaded on ${window.location.hostname} | Protection: ${protectionEnabled ? "ON" : "OFF"} | Shows: ${protectedShows.length}`
@@ -1190,6 +1406,12 @@
       queueScan(document);
     }
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (protectionEnabled && document.visibilityState === "visible") {
+      loadProtectedShows(true);
+    }
+  });
 
   window.addEventListener("popstate", handleNavigationChange);
   window.addEventListener("hashchange", handleNavigationChange);

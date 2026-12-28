@@ -340,6 +340,7 @@ async function getProtectedShows(forceRefresh = false) {
       cachedProtectedShows: protectedShows,
       cachedSettingsAt: Date.now()
     });
+    noteProtectedShows(protectedShows);
 
     return {
       ok: true,

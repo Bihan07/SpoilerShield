@@ -286,6 +286,31 @@ def _build_prompt(
     )
 
 
+_SAFE_REASON_FAILURE_MARKERS = (
+    "kept blurred",
+    "invalid response",
+    "ai check failed",
+    "ai check timed out",
+    "ai temporarily unavailable",
+    "ai unavailable",
+    "api key is not configured",
+    "quota or rate limit",
+    "rate limit exceeded",
+    "rate limit reached",
+    "could not analyze",
+    "unable to analyze",
+    "could not classify",
+    "unable to classify",
+    "analysis failed",
+    "returned an invalid",
+)
+
+
+def _safe_reason_admits_failure(reason: str) -> bool:
+    lowered = reason.lower()
+    return any(marker in lowered for marker in _SAFE_REASON_FAILURE_MARKERS)
+
+
 def _validate_verdict(raw_text: str | None, show: str) -> AnalyzeResponse:
     if not raw_text or not raw_text.strip():
         raise ValueError("Empty response from Gemini.")
@@ -294,6 +319,10 @@ def _validate_verdict(raw_text: str | None, show: str) -> AnalyzeResponse:
     clean_reason = " ".join(verdict.reason.split()).strip()
     if not clean_reason:
         clean_reason = "Kept blurred for review because no reason was provided."
+
+    # A schema-valid SAFE verdict that admits the model failed is not a verdict.
+    if verdict.classification == "SAFE" and _safe_reason_admits_failure(clean_reason):
+        raise ValueError("SAFE verdict included an analysis-failure reason.")
 
     return AnalyzeResponse(
         show=show,
