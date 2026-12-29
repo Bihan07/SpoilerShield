@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Clock,
   Eye,
@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react'
 import ClassificationBadge from '../components/ClassificationBadge'
-import { getActivity, isMockMode } from '../services/api'
+import { getActivity, getStats, isMockMode } from '../services/api'
 
 const FILTER_OPTIONS = [
   'All',
@@ -61,29 +61,64 @@ function getOriginLabel(origin) {
 
 function ActivityHistory() {
   const [activity, setActivity] = useState([])
-  const [totalRecords, setTotalRecords] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+  const [stats, setStats] = useState(null)
+  const [isLoadingStats, setIsLoadingStats] = useState(true)
+  const [statsError, setStatsError] = useState('')
+  const [nextCursor, setNextCursor] = useState(null)
+  const [hasMore, setHasMore] = useState(false)
+  const [paginationSupported, setPaginationSupported] = useState(false)
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
+  const [loadMoreError, setLoadMoreError] = useState('')
   const [activeFilter, setActiveFilter] = useState('All')
   const [searchQuery, setSearchQuery] = useState('')
+  const requestGenerationRef = useRef(0)
+  const loadMoreInFlightRef = useRef(false)
 
   const loadActivityData = useCallback(async (isCancelled = () => false) => {
+    const requestId = ++requestGenerationRef.current
     try {
       setIsLoading(true)
       setError('')
+      setActivity([])
+      setNextCursor(null)
+      setHasMore(false)
+      setPaginationSupported(false)
+      setIsLoadingMore(false)
+      loadMoreInFlightRef.current = false
+      setLoadMoreError('')
       const data = await getActivity()
-      if (isCancelled()) return
+      if (isCancelled() || requestId !== requestGenerationRef.current) return
       const items = Array.isArray(data?.activity) ? data.activity : []
       setActivity(items)
-      setTotalRecords(
-        typeof data?.total === 'number' ? data.total : items.length,
-      )
+      setNextCursor(data?.nextCursor ?? null)
+      setHasMore(data?.hasMore === true && data?.nextCursor !== null)
+      setPaginationSupported(data?.paginationSupported === true)
     } catch (err) {
-      if (isCancelled()) return
+      if (isCancelled() || requestId !== requestGenerationRef.current) return
       setError(err.message || 'Could not load activity history.')
     } finally {
-      if (!isCancelled()) {
+      if (!isCancelled() && requestId === requestGenerationRef.current) {
         setIsLoading(false)
+      }
+    }
+  }, [])
+
+  const loadStats = useCallback(async (isCancelled = () => false) => {
+    try {
+      setIsLoadingStats(true)
+      setStatsError('')
+      const data = await getStats()
+      if (isCancelled()) return
+      setStats(data)
+    } catch (err) {
+      if (isCancelled()) return
+      setStats(null)
+      setStatsError(err.message || 'Could not load lifetime Reddit statistics.')
+    } finally {
+      if (!isCancelled()) {
+        setIsLoadingStats(false)
       }
     }
   }, [])
@@ -93,10 +128,60 @@ function ActivityHistory() {
     loadActivityData(() => cancelled)
     return () => {
       cancelled = true
+      requestGenerationRef.current += 1
     }
   }, [loadActivityData])
 
-  const { filterCounts, hiddenCount, hasAnyVisibility } = useMemo(() => {
+  useEffect(() => {
+    let cancelled = false
+    loadStats(() => cancelled)
+    return () => {
+      cancelled = true
+    }
+  }, [loadStats])
+
+  const handleLoadMore = useCallback(async () => {
+    if (
+      !hasMore ||
+      nextCursor === null ||
+      loadMoreInFlightRef.current
+    ) {
+      return
+    }
+
+    const requestId = requestGenerationRef.current
+    loadMoreInFlightRef.current = true
+    try {
+      setIsLoadingMore(true)
+      setLoadMoreError('')
+      const data = await getActivity({ cursor: nextCursor })
+      if (requestId !== requestGenerationRef.current) return
+
+      const items = Array.isArray(data?.activity) ? data.activity : []
+      setActivity((current) => {
+        const seenIds = new Set(current.map((item) => item.id))
+        const newItems = items.filter((item) => {
+          if (seenIds.has(item.id)) return false
+          seenIds.add(item.id)
+          return true
+        })
+        return [...current, ...newItems]
+      })
+      setNextCursor(data?.nextCursor ?? null)
+      setHasMore(data?.hasMore === true && data?.nextCursor !== null)
+      setPaginationSupported(data?.paginationSupported === true)
+    } catch (err) {
+      if (requestId !== requestGenerationRef.current) return
+      setLoadMoreError(err.message || 'Could not load more activity records.')
+    } finally {
+      if (requestId === requestGenerationRef.current) {
+        loadMoreInFlightRef.current = false
+        setIsLoadingMore(false)
+      }
+    }
+  }, [hasMore, nextCursor])
+
+  const { filterCounts } = useMemo(() => {
     const counts = {
       All: activity.length,
       Safe: 0,
@@ -107,8 +192,6 @@ function ActivityHistory() {
     const confirmationAvailable =
       !isMockMode &&
       activity.every((item) => typeof item.isConfirmed === 'boolean')
-    let hidden = 0
-    let visibilityPresent = false
 
     for (const item of activity) {
       if (
@@ -123,12 +206,6 @@ function ActivityHistory() {
       if (confirmationAvailable && item.isConfirmed === false) {
         counts.Unconfirmed += 1
       }
-      if (item.visibility === 'hidden' || item.visibility === 'revealed') {
-        visibilityPresent = true
-        if (item.visibility === 'hidden') {
-          hidden += 1
-        }
-      }
     }
 
     if (!confirmationAvailable) {
@@ -138,11 +215,7 @@ function ActivityHistory() {
       counts.Unconfirmed = null
     }
 
-    return {
-      filterCounts: counts,
-      hiddenCount: hidden,
-      hasAnyVisibility: visibilityPresent,
-    }
+    return { filterCounts: counts }
   }, [activity])
 
   const filteredActivity = useMemo(() => {
@@ -171,30 +244,36 @@ function ActivityHistory() {
   }
 
   const summaryItems = [
-    { label: 'Recent Records', value: totalRecords, tone: 'text-white' },
+    {
+      label: 'Content Analysed',
+      value: stats?.contentAnalysed ?? null,
+      isLoading: isLoadingStats,
+      tone: 'text-white',
+    },
+    {
+      label: 'Spoilers Detected',
+      value: stats?.spoilersDetected ?? null,
+      isLoading: isLoadingStats,
+      tone: 'text-rose-300',
+    },
     {
       label: 'Confirmed Safe',
-      value: filterCounts.Safe,
+      value: stats?.safe ?? null,
+      isLoading: isLoadingStats,
       tone: 'text-emerald-300',
     },
     {
       label: 'Confirmed Potential',
-      value: filterCounts['Potential Spoiler'],
+      value: stats?.potentialSpoilers ?? null,
+      isLoading: isLoadingStats,
       tone: 'text-amber-300',
     },
     {
       label: 'Confirmed Major',
-      value: filterCounts['Major Spoiler'],
+      value: stats?.majorSpoilers ?? null,
+      isLoading: isLoadingStats,
       tone: 'text-rose-300',
     },
-    {
-      label: 'Unconfirmed',
-      value: filterCounts.Unconfirmed,
-      tone: 'text-[#d0d0d0]',
-    },
-    ...(hasAnyVisibility
-      ? [{ label: 'Kept Hidden', value: hiddenCount, tone: 'text-[#FEFE2F]' }]
-      : []),
   ]
 
   return (
@@ -209,8 +288,8 @@ function ActivityHistory() {
             flagged.
           </p>
           <p className="mt-1 text-[10px] leading-relaxed text-[#8a8a8a]">
-            Summary counts describe recent records returned here, not lifetime
-            totals.
+            Lifetime Reddit statistics come from the backend; loaded activity
+            records may also include Detection Lab and legacy entries.
           </p>
         </div>
 
@@ -224,7 +303,7 @@ function ActivityHistory() {
 
       <section
         aria-label="Activity summary"
-        className="grid grid-cols-2 gap-4 rounded-lg border border-[#292929] bg-[#111111] p-4 sm:grid-cols-3 xl:grid-cols-6"
+        className="grid grid-cols-2 gap-4 rounded-lg border border-[#292929] bg-[#111111] p-4 sm:grid-cols-3 lg:grid-cols-5"
       >
         {summaryItems.map((metric) => (
           <div
@@ -237,7 +316,7 @@ function ActivityHistory() {
             <p
               className={`tabular-nums mt-1 text-2xl font-medium tracking-tight ${metric.tone}`}
             >
-              {isLoading
+              {metric.isLoading
                 ? '—'
                 : metric.value === null
                   ? 'Unavailable'
@@ -246,6 +325,23 @@ function ActivityHistory() {
           </div>
         ))}
       </section>
+
+      {statsError && (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-lg border border-rose-300/20 bg-rose-400/[0.07] px-4 py-3 text-sm text-rose-200 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span>{statsError}</span>
+          <button
+            type="button"
+            onClick={() => loadStats()}
+            className="inline-flex w-fit items-center gap-1.5 rounded-md border border-rose-300/20 bg-rose-400/[0.08] px-3 py-1.5 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-400/[0.14] focus-visible:outline-2 focus-visible:outline-[#FEFE2F]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Retry statistics</span>
+          </button>
+        </div>
+      )}
 
       <section className="rounded-lg border border-[#292929] bg-[#111111] p-4 sm:p-5">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -314,6 +410,10 @@ function ActivityHistory() {
             )}
           </div>
         </div>
+        <p className="mt-3 text-[10px] leading-relaxed text-[#8a8a8a]">
+          Search and classification filters apply to loaded records. Load older
+          pages to include more of the history.
+        </p>
       </section>
 
       {/* Error Alert */}
@@ -339,12 +439,25 @@ function ActivityHistory() {
           <h3 className="text-sm font-semibold text-white">
             Activity Records
           </h3>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="tabular-nums text-xs text-[#b8b8b8]">
               {isLoading
                 ? 'Loading…'
-                : `Showing ${filteredActivity.length} of ${totalRecords}`}
+                : `Showing ${filteredActivity.length} of ${activity.length} loaded`}
             </span>
+            <button
+              type="button"
+              onClick={() => loadActivityData()}
+              disabled={isLoading}
+              aria-label="Refresh activity history"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#333333] bg-[#181818] px-2.5 py-1.5 text-xs font-medium text-[#d0d0d0] transition-colors hover:bg-[#222222] hover:text-white focus-visible:outline-2 focus-visible:outline-[#FEFE2F] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>Refresh</span>
+            </button>
             {hasActiveFilters && !isLoading && (
               <button
                 type="button"
@@ -464,8 +577,16 @@ function ActivityHistory() {
                               : 'Confirmation unavailable'}
                         </span>
                         {item.source && (
-                          <span className="rounded-md border border-[#333333] bg-[#181818] px-2 py-1 text-[11px] font-medium capitalize text-[#b8b8b8]">
-                            {item.source}
+                          <span
+                            className={`rounded-md border px-2 py-1 text-[11px] font-medium ${
+                              item.source === 'fallback'
+                                ? 'border-amber-300/20 bg-amber-400/[0.06] text-amber-300'
+                                : 'border-[#333333] bg-[#181818] text-[#b8b8b8]'
+                            }`}
+                          >
+                            {item.source === 'fallback'
+                              ? 'Fallback record'
+                              : item.source}
                           </span>
                         )}
                         {item.timestamp && (
@@ -513,6 +634,49 @@ function ActivityHistory() {
           </ul>
         )}
       </section>
+
+      {!isLoading && activity.length > 0 && (
+        <div className="flex flex-col items-center gap-3">
+          {loadMoreError && (
+            <div
+              role="alert"
+              className="flex w-full flex-col gap-3 rounded-lg border border-rose-300/20 bg-rose-400/[0.07] px-4 py-3 text-sm text-rose-200 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <span>{loadMoreError}</span>
+              <button
+                type="button"
+                onClick={handleLoadMore}
+                disabled={isLoadingMore}
+                className="inline-flex w-fit items-center gap-1.5 rounded-md border border-rose-300/20 bg-rose-400/[0.08] px-3 py-1.5 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-400/[0.14] focus-visible:outline-2 focus-visible:outline-[#FEFE2F] disabled:opacity-50"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Retry</span>
+              </button>
+            </div>
+          )}
+          {hasMore ? (
+            <button
+              type="button"
+              onClick={handleLoadMore}
+              disabled={isLoadingMore}
+              className="inline-flex min-w-36 items-center justify-center gap-2 rounded-md border border-[#333333] bg-[#181818] px-4 py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#222222] focus-visible:outline-2 focus-visible:outline-[#FEFE2F] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isLoadingMore && (
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              )}
+              <span>{isLoadingMore ? 'Loading…' : 'Load More'}</span>
+            </button>
+          ) : paginationSupported ? (
+            <p className="text-[11px] text-[#8a8a8a]">
+              All activity records are loaded.
+            </p>
+          ) : (
+            <p className="text-[11px] text-amber-300">
+              This backend does not support loading additional activity pages.
+            </p>
+          )}
+        </div>
+      )}
     </div>
   )
 }

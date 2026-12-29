@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -112,6 +113,77 @@ def test_safe_potential_and_major_verdicts_are_counted_by_unique_item(
     assert stats.spoilersDetected == 2
 
 
+def test_daily_reddit_stats_use_unique_items_and_utc_first_seen_weekday(
+    isolated_activity_store,
+):
+    database_path, legacy_file = isolated_activity_store
+    legacy_file.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "legacy-daily-record",
+                    "timestamp": "2026-12-28T10:00:00+00:00",
+                    "show": SHOW.show,
+                    "classification": "SAFE",
+                    "reason": "Legacy activity.",
+                    "confidence": 0.9,
+                    "contentType": "post",
+                    "subreddit": None,
+                    "textPreview": "A legacy record.",
+                    "source": "gemini",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    _record("t3_repeat_day", "SAFE")
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            UPDATE reddit_items
+            SET first_seen_at = ?
+            WHERE reddit_item_id = ?
+            """,
+            ("2026-12-28T00:30:00+02:00", "t3_repeat_day"),
+        )
+    _record("t3_repeat_day", "SAFE")
+
+    _record("t1_tuesday", "SAFE")
+    _record("t3_fallback_monday", "POTENTIAL_SPOILER", source="fallback")
+    _record(None, "MAJOR_SPOILER", origin="detection_lab")
+
+    with sqlite3.connect(database_path) as connection:
+        connection.executemany(
+            """
+            UPDATE reddit_items
+            SET first_seen_at = ?
+            WHERE reddit_item_id = ?
+            """,
+            [
+                ("2026-12-29T12:00:00+00:00", "t1_tuesday"),
+                ("2026-12-28T12:00:00+00:00", "t3_fallback_monday"),
+            ],
+        )
+
+    stats = storage.get_activity_stats()
+    weekday_counts = stats.redditActivityByWeekday
+
+    assert [item.weekday for item in weekday_counts] == [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun",
+    ]
+    assert [item.count for item in weekday_counts] == [1, 1, 0, 0, 0, 0, 1]
+    assert stats.contentAnalysed == 3
+    assert sum(item.count for item in weekday_counts) == stats.contentAnalysed
+    assert stats.fallbackResults == 1
+
+
 def test_fallback_result_is_stored_but_excluded_from_spoiler_total(
     isolated_activity_store,
 ):
@@ -183,6 +255,58 @@ def test_activity_route_can_filter_by_origin(isolated_activity_store):
     assert reddit_entries.activity[0].origin == "reddit"
     assert len(lab_entries.activity) == 1
     assert lab_entries.activity[0].origin == "detection_lab"
+
+
+def test_activity_cursor_pages_preserve_newest_first_order_and_page_boundary(
+    isolated_activity_store,
+):
+    item_ids = [f"t3_paged_{index}" for index in range(23)]
+    for item_id in item_ids:
+        _record(item_id, "SAFE")
+
+    first_page = activity_route.get_activity(limit=20)
+    second_page = activity_route.get_activity(
+        limit=20,
+        cursor=first_page.nextCursor,
+    )
+
+    assert len(first_page.activity) == 20
+    assert first_page.total == 20
+    assert first_page.hasMore is True
+    assert first_page.nextCursor is not None
+    assert len(second_page.activity) == 3
+    assert second_page.total == 3
+    assert second_page.hasMore is False
+    assert second_page.nextCursor is None
+    assert [
+        entry.redditItemId
+        for entry in first_page.activity + second_page.activity
+    ] == list(reversed(item_ids))
+
+
+def test_activity_cursor_applies_origin_filter_on_every_page(
+    isolated_activity_store,
+):
+    _record("t3_reddit_old", "SAFE")
+    _record(None, "SAFE", origin="detection_lab")
+    _record("t3_reddit_new", "SAFE")
+    _record(None, "SAFE", origin="detection_lab")
+
+    first_page = activity_route.get_activity(limit=1, origin="reddit")
+    second_page = activity_route.get_activity(
+        limit=1,
+        origin="reddit",
+        cursor=first_page.nextCursor,
+    )
+
+    assert first_page.hasMore is True
+    assert first_page.activity[0].redditItemId == "t3_reddit_new"
+    assert second_page.hasMore is False
+    assert second_page.activity[0].redditItemId == "t3_reddit_old"
+    assert all(
+        entry.origin == "reddit"
+        for entry in first_page.activity + second_page.activity
+    )
 
 
 def test_batch_route_records_each_reddit_item_once(isolated_activity_store, monkeypatch):

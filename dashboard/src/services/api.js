@@ -63,6 +63,22 @@ const ACTIVITY_STATS_FIELDS = [
   'fallbackResults',
 ]
 
+const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+function isValidWeekdayActivity(value) {
+  return (
+    Array.isArray(value) &&
+    value.length === WEEKDAY_LABELS.length &&
+    value.every(
+      (item, index) =>
+        item &&
+        item.weekday === WEEKDAY_LABELS[index] &&
+        Number.isInteger(item.count) &&
+        item.count >= 0,
+    )
+  )
+}
+
 /**
  * Normalizes backend UPPER_SNAKE_CASE or Title Case classifications into the
  * dashboard's canonical labels: 'Safe' | 'Potential Spoiler' | 'Major Spoiler'.
@@ -292,28 +308,49 @@ export async function saveSettings(nextSettings) {
 
 /**
  * GET /activity
- * Always returns `{ activity: [...normalizedItems], total: number }`.
+ * Returns normalized activity plus cursor metadata when the backend supports it.
  */
-export async function getActivity({ origin } = {}) {
+export async function getActivity({ origin, limit = 20, cursor } = {}) {
   if (isMockMode) {
     await delay(200)
     const normalized = MOCK_ACTIVITY.map(normalizeActivityItem).filter(Boolean)
     return {
       activity: normalized,
       total: normalized.length,
+      nextCursor: null,
+      hasMore: false,
+      paginationSupported: true,
     }
   }
 
-  const query = origin ? `?origin=${encodeURIComponent(origin)}` : ''
-  const data = await apiRequest(`/activity${query}`)
+  const params = new URLSearchParams()
+  params.set('limit', String(limit))
+  if (origin) params.set('origin', origin)
+  if (cursor !== undefined && cursor !== null) {
+    params.set('cursor', String(cursor))
+  }
+
+  const data = await apiRequest(`/activity?${params.toString()}`)
   if (!data || !Array.isArray(data.activity)) {
     throw new Error('Unexpected response format from /activity (expected { activity, total }).')
+  }
+
+  const paginationSupported = typeof data.hasMore === 'boolean'
+  const nextCursor =
+    Number.isInteger(data.nextCursor) && data.nextCursor > 0
+      ? data.nextCursor
+      : null
+  if (data.hasMore === true && nextCursor === null) {
+    throw new Error('Unexpected response format from /activity (missing nextCursor).')
   }
 
   const normalized = data.activity.map(normalizeActivityItem).filter(Boolean)
   return {
     activity: normalized,
     total: typeof data.total === 'number' ? data.total : normalized.length,
+    nextCursor,
+    hasMore: paginationSupported && data.hasMore === true,
+    paginationSupported,
   }
 }
 
@@ -341,6 +378,21 @@ export async function getStats() {
 
   if (!hasValidStats) {
     throw new Error('Unexpected response format from /stats.')
+  }
+
+  if (data.redditActivityByWeekday !== undefined) {
+    const hasValidWeekdayActivity = isValidWeekdayActivity(
+      data.redditActivityByWeekday,
+    )
+    const weekdayTotal = hasValidWeekdayActivity
+      ? data.redditActivityByWeekday.reduce(
+          (total, item) => total + item.count,
+          0,
+        )
+      : null
+    if (weekdayTotal !== data.contentAnalysed) {
+      throw new Error('Unexpected response format from /stats weekday activity.')
+    }
   }
 
   return data

@@ -124,6 +124,13 @@ class ActivityEntry(BaseModel):
 class ActivityResponse(BaseModel):
     activity: list[ActivityEntry]
     total: int
+    nextCursor: int | None = None
+    hasMore: bool = False
+
+
+class WeekdayActivityCount(BaseModel):
+    weekday: Literal["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    count: int = Field(..., ge=0)
 
 
 class ActivityStatsResponse(BaseModel):
@@ -136,3 +143,7 @@ class ActivityStatsResponse(BaseModel):
     unidentifiedRedditAnalyses: int
     detectionLabSubmissions: int
     fallbackResults: int
+    redditActivityByWeekday: list[WeekdayActivityCount] = Field(
+        default_factory=list,
+        description="Unique Reddit items grouped by UTC weekday of first_seen_at.",
+    )

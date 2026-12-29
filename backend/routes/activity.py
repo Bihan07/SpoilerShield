@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Query
 
 from schemas import ActivityOrigin, ActivityResponse, ActivityStatsResponse
@@ -9,11 +11,21 @@ router = APIRouter(tags=["Activity"])
 @router.get("/activity", response_model=ActivityResponse)
 def get_activity(
     limit: int = Query(default=20, ge=1, le=50, description="Max recent items to return"),
-    origin: ActivityOrigin | None = Query(default=None),
+    origin: Annotated[ActivityOrigin | None, Query()] = None,
+    cursor: Annotated[int | None, Query(ge=1)] = None,
 ) -> ActivityResponse:
-    """Return recent spoiler detection activity (newest first)."""
-    entries = storage.get_activity(limit=limit, origin=origin)
-    return ActivityResponse(activity=entries, total=len(entries))
+    """Return a page of spoiler detection activity (newest first)."""
+    entries, next_cursor, has_more = storage.get_activity_page(
+        limit=limit,
+        origin=origin,
+        cursor=cursor,
+    )
+    return ActivityResponse(
+        activity=entries,
+        total=len(entries),
+        nextCursor=next_cursor,
+        hasMore=has_more,
+    )
 
 
 @router.get("/stats", response_model=ActivityStatsResponse)

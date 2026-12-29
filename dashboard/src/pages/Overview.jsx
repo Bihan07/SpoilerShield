@@ -255,7 +255,10 @@ function Overview({ onNavigate, onShowsSync }) {
           />
         </div>
 
-        <ActivityChart activity={activity} />
+        <ActivityChart
+          dailyCounts={stats?.redditActivityByWeekday ?? null}
+          isLoading={isStatsLoading}
+        />
       </section>
 
       <section className="flex min-h-[220px] flex-col overflow-hidden rounded-lg border border-[#292929] bg-[#111111]">

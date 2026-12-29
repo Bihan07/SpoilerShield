@@ -99,6 +99,20 @@ def get_activity(
     )
 
 
+def get_activity_page(
+    limit: int = 20,
+    origin: ActivityOrigin | None = None,
+    cursor: int | None = None,
+) -> tuple[list[ActivityEntry], int | None, bool]:
+    return activity_store.get_activity_page(
+        database_path=ACTIVITY_DB_FILE,
+        legacy_file=ACTIVITY_FILE,
+        limit=limit,
+        origin=origin,
+        cursor=cursor,
+    )
+
+
 def get_activity_stats() -> ActivityStatsResponse:
     return activity_store.get_stats(
         database_path=ACTIVITY_DB_FILE,

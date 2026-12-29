@@ -466,25 +466,59 @@ def get_activity(
     limit: int = 20,
     origin: ActivityOrigin | None = None,
 ) -> list[ActivityEntry]:
+    entries, _, _ = get_activity_page(
+        database_path=database_path,
+        legacy_file=legacy_file,
+        limit=limit,
+        origin=origin,
+    )
+    return entries
+
+
+def get_activity_page(
+    *,
+    database_path: Path,
+    legacy_file: Path,
+    limit: int = 20,
+    origin: ActivityOrigin | None = None,
+    cursor: int | None = None,
+) -> tuple[list[ActivityEntry], int | None, bool]:
     _ensure_initialized(database_path, legacy_file)
     safe_limit = max(1, min(limit, MAX_ACTIVITY_QUERY_LIMIT))
     connection = _connect(database_path)
     try:
         query = """
-            SELECT record_id, timestamp, show, classification, reason, confidence,
-                   content_type, subreddit, text_preview, source, origin,
-                   reddit_item_id, is_confirmed
+            SELECT sequence, record_id, timestamp, show, classification, reason,
+                   confidence, content_type, subreddit, text_preview, source,
+                   origin, reddit_item_id, is_confirmed
             FROM activity_records
         """
-        parameters: tuple[Any, ...]
-        if origin is None:
-            parameters = (safe_limit,)
-        else:
-            query += " WHERE origin = ?"
-            parameters = (origin, safe_limit)
+        conditions: list[str] = []
+        parameters: list[Any] = []
+        if origin is not None:
+            conditions.append("origin = ?")
+            parameters.append(origin)
+        if cursor is not None:
+            conditions.append("sequence < ?")
+            parameters.append(cursor)
+        if conditions:
+            query += " WHERE " + " AND ".join(conditions)
         query += " ORDER BY sequence DESC LIMIT ?"
+        parameters.append(safe_limit + 1)
         rows = connection.execute(query, parameters).fetchall()
-        return [_row_to_activity(row) for row in rows]
+
+        has_more = len(rows) > safe_limit
+        page_rows = rows[:safe_limit]
+        next_cursor = (
+            int(page_rows[-1]["sequence"])
+            if has_more and page_rows
+            else None
+        )
+        return (
+            [_row_to_activity(row) for row in page_rows],
+            next_cursor,
+            has_more,
+        )
     finally:
         connection.close()
 
@@ -497,7 +531,8 @@ def get_stats(
     _ensure_initialized(database_path, legacy_file)
     connection = _connect(database_path)
     try:
-        row = connection.execute(
+        connection.execute("BEGIN")
+        stats_row = connection.execute(
             """
             SELECT
                 (SELECT COUNT(*) FROM reddit_items) AS content_analysed,
@@ -525,16 +560,54 @@ def get_stats(
                     AS fallback_results
             """
         ).fetchone()
+
+        weekday_rows = connection.execute(
+            """
+            SELECT CAST(strftime('%w', first_seen_at) AS INTEGER) AS weekday,
+                   COUNT(*) AS item_count
+            FROM reddit_items
+            GROUP BY weekday
+            """
+        ).fetchall()
+        monday_first_counts = [0] * 7
+        for weekday_row in weekday_rows:
+            sqlite_weekday = weekday_row["weekday"]
+            if sqlite_weekday is None or not 0 <= sqlite_weekday <= 6:
+                raise RuntimeError(
+                    "Cannot calculate Reddit activity weekday for an invalid "
+                    "first_seen_at timestamp."
+                )
+            monday_first_index = (sqlite_weekday + 6) % 7
+            monday_first_counts[monday_first_index] = weekday_row["item_count"]
+
+        if sum(monday_first_counts) != stats_row["content_analysed"]:
+            raise RuntimeError(
+                "Reddit activity weekday counts do not match contentAnalysed."
+            )
+
+        connection.commit()
         return ActivityStatsResponse(
-            contentAnalysed=row["content_analysed"],
-            spoilersDetected=row["spoilers_detected"],
-            safe=row["safe"],
-            potentialSpoilers=row["potential_spoilers"],
-            majorSpoilers=row["major_spoilers"],
-            unclassifiedRedditItems=row["unclassified_reddit_items"],
-            unidentifiedRedditAnalyses=row["unidentified_reddit_analyses"],
-            detectionLabSubmissions=row["detection_lab_submissions"],
-            fallbackResults=row["fallback_results"],
+            contentAnalysed=stats_row["content_analysed"],
+            spoilersDetected=stats_row["spoilers_detected"],
+            safe=stats_row["safe"],
+            potentialSpoilers=stats_row["potential_spoilers"],
+            majorSpoilers=stats_row["major_spoilers"],
+            unclassifiedRedditItems=stats_row["unclassified_reddit_items"],
+            unidentifiedRedditAnalyses=stats_row["unidentified_reddit_analyses"],
+            detectionLabSubmissions=stats_row["detection_lab_submissions"],
+            fallbackResults=stats_row["fallback_results"],
+            redditActivityByWeekday=[
+                {
+                    "weekday": weekday,
+                    "count": monday_first_counts[index],
+                }
+                for index, weekday in enumerate(
+                    ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+                )
+            ],
         )
+    except Exception:
+        connection.rollback()
+        raise
     finally:
         connection.close()
