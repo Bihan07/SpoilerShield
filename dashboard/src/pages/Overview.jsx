@@ -17,7 +17,7 @@ import {
 import StatCard from '../components/StatCard'
 import ClassificationBadge from '../components/ClassificationBadge'
 import ActivityChart from '../components/ActivityChart'
-import { getActivity, getSettings, isMockMode } from '../services/api'
+import { getActivity, getSettings, getStats, isMockMode } from '../services/api'
 import { getLocalPreferences } from '../services/preferences'
 
 function formatTimestamp(isoString) {
@@ -41,10 +41,30 @@ const TIMELINE_DOT_COLORS = {
 function Overview({ onNavigate, onShowsSync }) {
   const [protectedShows, setProtectedShows] = useState([])
   const [activity, setActivity] = useState([])
-  const [activityTotal, setActivityTotal] = useState(0)
+  const [stats, setStats] = useState(null)
   const [preferences] = useState(() => getLocalPreferences())
   const [isLoading, setIsLoading] = useState(true)
+  const [isStatsLoading, setIsStatsLoading] = useState(true)
   const [error, setError] = useState('')
+  const [statsError, setStatsError] = useState('')
+
+  const loadStats = useCallback(async (isCancelled = () => false) => {
+    try {
+      setIsStatsLoading(true)
+      setStatsError('')
+      const statsData = await getStats()
+      if (isCancelled()) return
+      setStats(statsData)
+    } catch (err) {
+      if (isCancelled()) return
+      setStats(null)
+      setStatsError(err.message || 'Could not load dashboard statistics.')
+    } finally {
+      if (!isCancelled()) {
+        setIsStatsLoading(false)
+      }
+    }
+  }, [])
 
   const loadOverviewData = useCallback(
     async (isCancelled = () => false) => {
@@ -53,7 +73,7 @@ function Overview({ onNavigate, onShowsSync }) {
         setError('')
         const [settingsData, activityData] = await Promise.all([
           getSettings(),
-          getActivity(),
+          getActivity({ origin: 'reddit' }),
         ])
 
         if (isCancelled()) return
@@ -63,14 +83,9 @@ function Overview({ onNavigate, onShowsSync }) {
         const items = Array.isArray(activityData?.activity)
           ? activityData.activity
           : []
-        const total =
-          typeof activityData?.total === 'number'
-            ? activityData.total
-            : items.length
 
         setProtectedShows(shows)
         setActivity(items)
-        setActivityTotal(total)
         onShowsSync?.(shows)
       } catch (err) {
         if (isCancelled()) return
@@ -92,14 +107,25 @@ function Overview({ onNavigate, onShowsSync }) {
     }
   }, [loadOverviewData])
 
+  useEffect(() => {
+    let cancelled = false
+    loadStats(() => cancelled)
+    return () => {
+      cancelled = true
+    }
+  }, [loadStats])
+
   const protectedShowCount = protectedShows.length
   const isProtectionActive = preferences.protectionEnabled
   const recentActivity = activity.slice(0, 5)
-  const spoilersDetectedValue = activity.filter(
-    (item) =>
-      item.classification === 'Potential Spoiler' ||
-      item.classification === 'Major Spoiler',
-  ).length
+  const overviewError = error || statsError
+  const statsUnavailableDescription = isStatsLoading
+    ? 'Loading lifetime statistics'
+    : statsError
+      ? 'Statistics unavailable'
+      : !stats
+        ? 'Unavailable in sample mode'
+        : null
 
   return (
     <div className="overview-page space-y-3">
@@ -167,15 +193,18 @@ function Overview({ onNavigate, onShowsSync }) {
         />
       </section>
 
-      {error && (
+      {overviewError && (
         <div
           role="alert"
           className="flex flex-col gap-3 rounded-md border border-rose-300/20 bg-rose-400/[0.07] px-4 py-3 text-sm text-rose-200 sm:flex-row sm:items-center sm:justify-between"
         >
-          <span>{error}</span>
+          <span>{overviewError}</span>
           <button
             type="button"
-            onClick={() => loadOverviewData()}
+            onClick={() => {
+              loadOverviewData()
+              loadStats()
+            }}
             className="inline-flex w-fit items-center gap-1.5 rounded-md border border-rose-300/20 bg-rose-400/[0.08] px-3 py-1.5 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-400/[0.14]"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -200,14 +229,20 @@ function Overview({ onNavigate, onShowsSync }) {
           />
           <StatCard
             label="Spoilers Detected"
-            value={isLoading ? '—' : spoilersDetectedValue}
-            description="Potential and major spoilers in activity"
+            value={isStatsLoading ? '—' : stats?.spoilersDetected ?? '—'}
+            description={
+              statsUnavailableDescription ??
+              'Unique confirmed potential and major Reddit spoilers'
+            }
             icon={Ticket}
           />
           <StatCard
             label="Content Analyzed"
-            value={isLoading ? '—' : activityTotal}
-            description="Total records reported by /activity"
+            value={isStatsLoading ? '—' : stats?.contentAnalysed ?? '—'}
+            description={
+              statsUnavailableDescription ??
+              'Lifetime unique Reddit posts and comments'
+            }
             icon={ScanSearch}
           />
           <StatCard

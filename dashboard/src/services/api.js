@@ -6,6 +6,7 @@
  * - GET  /settings   Returns { protectedShows: [{ show, season, episode }] }
  * - POST /settings   Full replacement of { protectedShows: [...] }
  * - GET  /activity   Returns { activity: [...], total: number }
+ * - GET  /stats      Returns persistent lifetime activity statistics
  * - POST /analyze    Accepts { text, show, contentType, subreddit }
  *
  * Environment variables (configure in dashboard/.env):
@@ -49,6 +50,18 @@ const CLASSIFICATION_MAP = {
   MAJOR_SPOILER: 'Major Spoiler',
   'MAJOR SPOILER': 'Major Spoiler',
 }
+
+const ACTIVITY_STATS_FIELDS = [
+  'contentAnalysed',
+  'spoilersDetected',
+  'safe',
+  'potentialSpoilers',
+  'majorSpoilers',
+  'unclassifiedRedditItems',
+  'unidentifiedRedditAnalyses',
+  'detectionLabSubmissions',
+  'fallbackResults',
+]
 
 /**
  * Normalizes backend UPPER_SNAKE_CASE or Title Case classifications into the
@@ -276,7 +289,7 @@ export async function saveSettings(nextSettings) {
  * GET /activity
  * Always returns `{ activity: [...normalizedItems], total: number }`.
  */
-export async function getActivity() {
+export async function getActivity({ origin } = {}) {
   if (isMockMode) {
     await delay(200)
     const normalized = MOCK_ACTIVITY.map(normalizeActivityItem).filter(Boolean)
@@ -286,7 +299,8 @@ export async function getActivity() {
     }
   }
 
-  const data = await apiRequest('/activity')
+  const query = origin ? `?origin=${encodeURIComponent(origin)}` : ''
+  const data = await apiRequest(`/activity${query}`)
   if (!data || !Array.isArray(data.activity)) {
     throw new Error('Unexpected response format from /activity (expected { activity, total }).')
   }
@@ -296,6 +310,35 @@ export async function getActivity() {
     activity: normalized,
     total: typeof data.total === 'number' ? data.total : normalized.length,
   }
+}
+
+/**
+ * GET /stats
+ * Returns null in mock mode because sample activity cannot provide lifetime
+ * unique-Reddit statistics.
+ */
+export async function getStats() {
+  if (isMockMode) {
+    await delay(200)
+    return null
+  }
+
+  const data = await apiRequest('/stats')
+  const hasValidStats =
+    data &&
+    typeof data === 'object' &&
+    !Array.isArray(data) &&
+    ACTIVITY_STATS_FIELDS.every(
+      (field) =>
+        Number.isInteger(data[field]) &&
+        data[field] >= 0,
+    )
+
+  if (!hasValidStats) {
+    throw new Error('Unexpected response format from /stats.')
+  }
+
+  return data
 }
 
 /**
