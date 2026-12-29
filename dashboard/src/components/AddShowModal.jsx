@@ -246,7 +246,7 @@ function AddShowModal({ isOpen, onClose, onAdd, existingShows, isSaving }) {
                 type="search"
                 value={catalogQuery}
                 onChange={(event) => setCatalogQuery(event.target.value)}
-                placeholder="Search 24 shows or enter a custom title"
+                placeholder="Search shows"
                 disabled={isSaving}
                 aria-label="Search TV show catalogue"
                 className="w-full rounded-lg border border-[#292929] bg-[#080808] py-3 pr-4 pl-10 text-sm text-white placeholder:text-[#777777] transition-colors focus:border-[#FEFE2F]/70 focus:outline-none focus:ring-2 focus:ring-[#FEFE2F]/15 disabled:opacity-50"

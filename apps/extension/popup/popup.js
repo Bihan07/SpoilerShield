@@ -1,10 +1,41 @@
 const statusPill = document.getElementById("statusPill");
-const statusDescription = document.getElementById("statusDescription");
 const toggleBtn = document.getElementById("toggleBtn");
+const toggleText = document.getElementById("toggleText");
+const togglePauseIcon = document.getElementById("togglePauseIcon");
+const toggleResumeIcon = document.getElementById("toggleResumeIcon");
 const backendPill = document.getElementById("backendPill");
-const showsSummary = document.getElementById("showsSummary");
+const backendMessage = document.getElementById("backendMessage");
+const showCount = document.getElementById("showCount");
+const showsList = document.getElementById("showsList");
 const refreshBtn = document.getElementById("refreshBtn");
 const errorMessage = document.getElementById("errorMessage");
+
+const SHOW_POSTER_FILES = Object.freeze({
+  "attack on titan": "attack-on-titan.jpg",
+  "better call saul": "better-call-saul.jpg",
+  "breaking bad": "breaking-bad.jpg",
+  "brooklyn nine-nine": "brooklyn-nine-nine.jpg",
+  dark: "dark.jpg",
+  friends: "friends.jpg",
+  "game of thrones": "game-of-thrones.jpg",
+  "how i met your mother": "how-i-met-your-mother.jpg",
+  legacies: "legacies.jpg",
+  lost: "lost.jpg",
+  "modern family": "modern-family.jpg",
+  "money heist": "money-heist.jpg",
+  narcos: "narcos.jpg",
+  "peaky blinders": "peaky-blinders.jpg",
+  severance: "severance.jpg",
+  sherlock: "sherlock.jpg",
+  "stranger things": "stranger-things.jpg",
+  succession: "succession.jpg",
+  "the last of us": "the-last-of-us.jpg",
+  "the office": "the-office.jpg",
+  "the originals": "the-originals.jpg",
+  "the sopranos": "the-sopranos.jpg",
+  "the vampire diaries": "the-vampire-diaries.jpg",
+  "the wire": "the-wire.jpg",
+});
 
 function showError(message) {
   errorMessage.textContent = message;
@@ -17,47 +48,130 @@ function clearError() {
 }
 
 function renderStatus(enabled) {
-  statusPill.textContent = enabled ? "Active" : "Paused";
-  statusPill.classList.toggle("status-on", enabled);
-  statusPill.classList.toggle("status-off", !enabled);
+  const isEnabled = Boolean(enabled);
+  statusPill.textContent = isEnabled ? "Active" : "Paused";
+  statusPill.classList.toggle("status-on", isEnabled);
+  statusPill.classList.toggle("status-off", !isEnabled);
 
-  statusDescription.textContent = enabled
-    ? "Monitoring Reddit & local demo feed."
-    : "Protection is paused. Click below to resume.";
+  toggleText.textContent = isEnabled ? "Pause Protection" : "Resume Protection";
+  toggleBtn.setAttribute("aria-pressed", String(isEnabled));
+  toggleBtn.classList.toggle("is-paused", !isEnabled);
+  togglePauseIcon.classList.toggle("is-visible", isEnabled);
+  toggleResumeIcon.classList.toggle("is-visible", !isEnabled);
+}
 
-  toggleBtn.textContent = enabled ? "Pause Protection" : "Enable Protection";
-  toggleBtn.setAttribute("aria-pressed", String(enabled));
-  toggleBtn.classList.toggle("is-paused", !enabled);
+function getPosterUrl(showTitle) {
+  const normalizedTitle = showTitle.trim().toLowerCase().replace(/\s+/g, " ");
+  const filename = SHOW_POSTER_FILES[normalizedTitle];
+  return filename ? chrome.runtime.getURL(`popup/posters/${filename}`) : null;
+}
+
+function createShowItem(show) {
+  const article = document.createElement("article");
+  article.className = "show-item";
+
+  const posterFrame = document.createElement("div");
+  posterFrame.className = "poster-frame";
+
+  const posterImage = document.createElement("img");
+  posterImage.className = "poster-image";
+  posterImage.alt = `${show.show} poster`;
+  posterImage.loading = "lazy";
+  posterImage.decoding = "async";
+
+  const posterFallback = document.createElement("span");
+  posterFallback.className = "poster-fallback";
+  posterFallback.textContent = "Artwork unavailable";
+  const posterUrl = getPosterUrl(show.show);
+  if (posterUrl) {
+    posterImage.src = posterUrl;
+    posterImage.addEventListener(
+      "error",
+      () => {
+        posterImage.remove();
+        posterFrame.append(posterFallback);
+      },
+      { once: true },
+    );
+    posterFrame.append(posterImage);
+  } else {
+    posterFrame.append(posterFallback);
+  }
+
+  const info = document.createElement("div");
+  info.className = "show-info";
+
+  const title = document.createElement("h3");
+  title.className = "show-title";
+  title.textContent = show.show;
+
+  const progress = document.createElement("p");
+  progress.className = "show-progress";
+  progress.textContent = `Season ${show.season} · Episode ${show.episode}`;
+
+  const badge = document.createElement("span");
+  badge.className = "protected-badge";
+  const check = document.createElement("span");
+  check.className = "protected-check";
+  check.setAttribute("aria-hidden", "true");
+  check.textContent = "✓";
+  badge.append(check, document.createTextNode("Protected"));
+
+  info.append(title, progress, badge);
+  article.append(posterFrame, info);
+  return article;
+}
+
+function renderProtectedShows(protectedShows, online) {
+  const shows = Array.isArray(protectedShows)
+    ? protectedShows.filter(
+        (show) =>
+          show &&
+          typeof show.show === "string" &&
+          show.show.trim() &&
+          Number.isFinite(Number(show.season)) &&
+          Number.isFinite(Number(show.episode)),
+      )
+    : [];
+
+  showCount.textContent = `${shows.length} ${shows.length === 1 ? "show" : "shows"}`;
+  showsList.replaceChildren();
+
+  if (shows.length === 0) {
+    const emptyMessage = document.createElement("p");
+    emptyMessage.className = "shows-empty";
+    emptyMessage.textContent = online
+      ? "No protected shows are saved yet."
+      : "Protected shows are unavailable while the backend is offline.";
+    showsList.append(emptyMessage);
+    return;
+  }
+
+  showsList.append(...shows.map(createShowItem));
 }
 
 function renderBackendStatus(online, protectedShows = []) {
-  backendPill.classList.remove("backend-online", "backend-offline", "backend-unknown");
+  backendPill.classList.remove(
+    "backend-online",
+    "backend-offline",
+    "backend-unknown",
+  );
 
   if (online) {
     backendPill.textContent = "Online";
     backendPill.classList.add("backend-online");
+    backendMessage.textContent = protectedShows.length
+      ? "Settings synced."
+      : "No protected shows saved yet.";
   } else {
     backendPill.textContent = "Offline";
     backendPill.classList.add("backend-offline");
+    backendMessage.textContent = protectedShows.length
+      ? "Showing cached settings."
+      : "Start FastAPI to load protected shows.";
   }
 
-  if (!online && protectedShows.length === 0) {
-    showsSummary.textContent =
-      "Cannot reach http://127.0.0.1:8000. Start FastAPI to enable AI checks.";
-    return;
-  }
-
-  if (protectedShows.length === 0) {
-    showsSummary.textContent = "Connected, but no protected shows are saved yet.";
-    return;
-  }
-
-  const labels = protectedShows.map(
-    (entry) => `${entry.show} (S${entry.season}E${entry.episode})`
-  );
-  showsSummary.textContent = online
-    ? `Protecting: ${labels.join(", ")}`
-    : `Offline (cached): ${labels.join(", ")}`;
+  renderProtectedShows(protectedShows, online);
 }
 
 async function loadStatus() {
@@ -80,20 +194,22 @@ async function loadStatus() {
 async function loadBackendStatus(forceRefresh = false) {
   try {
     refreshBtn.disabled = true;
+    refreshBtn.classList.add("is-loading");
     const response = await chrome.runtime.sendMessage({
       type: "CHECK_BACKEND",
-      forceRefresh
+      forceRefresh,
     });
 
-    renderBackendStatus(
-      Boolean(response?.backendOnline),
-      Array.isArray(response?.protectedShows) ? response.protectedShows : []
-    );
+    const protectedShows = Array.isArray(response?.protectedShows)
+      ? response.protectedShows
+      : [];
+    renderBackendStatus(Boolean(response?.backendOnline), protectedShows);
   } catch (error) {
     console.error("[SpoilerShield] Failed to check backend:", error);
     renderBackendStatus(false, []);
   } finally {
     refreshBtn.disabled = false;
+    refreshBtn.classList.remove("is-loading");
   }
 }
 
@@ -106,7 +222,7 @@ toggleBtn.addEventListener("click", async () => {
     toggleBtn.disabled = true;
     const response = await chrome.runtime.sendMessage({
       type: "SET_STATUS",
-      protectionEnabled: nextEnabled
+      protectionEnabled: nextEnabled,
     });
 
     if (!response?.ok) {

@@ -17,7 +17,10 @@ async function updateBadge(enabled) {
   try {
     await chrome.action.setBadgeText({ text: enabled ? "ON" : "OFF" });
     await chrome.action.setBadgeBackgroundColor({
-      color: enabled ? "#16a34a" : "#64748b"
+      color: enabled ? "#FEFE2F" : "#414141"
+    });
+    await chrome.action.setBadgeTextColor({
+      color: enabled ? "#000000" : "#FFFFFF"
     });
   } catch (error) {
     console.error("[SpoilerShield] Failed to update badge:", error);
