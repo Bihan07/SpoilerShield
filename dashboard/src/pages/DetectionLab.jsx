@@ -12,7 +12,12 @@ import {
 } from 'lucide-react'
 import ClassificationBadge from '../components/ClassificationBadge'
 import { useToast } from '../components/ToastProvider'
-import { analyzeText, getSettings, isMockMode } from '../services/api'
+import {
+  analyzeText,
+  getSettings,
+  getStats,
+  isMockMode,
+} from '../services/api'
 
 const RESULT_HEADER_STYLES = {
   Safe: {
@@ -57,6 +62,8 @@ function DetectionLab({ onShowsSync }) {
   const [protectedShows, setProtectedShows] = useState([])
   const [isLoadingShows, setIsLoadingShows] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [detectionLabSubmissions, setDetectionLabSubmissions] = useState(null)
+  const [isLoadingStats, setIsLoadingStats] = useState(true)
 
   const [selectedShowName, setSelectedShowName] = useState('')
   const [contentType, setContentType] = useState('post')
@@ -101,6 +108,35 @@ function DetectionLab({ onShowsSync }) {
       isMounted = false
     }
   }, [onShowsSync])
+
+  useEffect(() => {
+    let isMounted = true
+
+    async function loadDetectionLabStats() {
+      try {
+        const stats = await getStats()
+        if (!isMounted) return
+        setDetectionLabSubmissions(
+          Number.isInteger(stats?.detectionLabSubmissions) &&
+            stats.detectionLabSubmissions >= 0
+            ? stats.detectionLabSubmissions
+            : null,
+        )
+      } catch {
+        if (!isMounted) return
+        setDetectionLabSubmissions(null)
+      } finally {
+        if (isMounted) {
+          setIsLoadingStats(false)
+        }
+      }
+    }
+
+    loadDetectionLabStats()
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   const selectedShow =
     protectedShows.find((item) => item.show === selectedShowName) ?? null
@@ -186,6 +222,11 @@ function DetectionLab({ onShowsSync }) {
   const ResultHeaderIcon = resultHeader?.icon
   const confidencePct = result ? formatConfidencePercent(result.confidence) : null
   const sourceLabel = result ? formatSourceLabel(result.source) : null
+  const normalizedSource = result?.source?.toLowerCase()
+  const isConfirmedResult =
+    !result?.isMockResponse &&
+    (normalizedSource === 'gemini' || normalizedSource === 'cache') &&
+    result?.retryable !== true
 
   return (
     <div className="space-y-5">
@@ -205,12 +246,33 @@ function DetectionLab({ onShowsSync }) {
           </p>
         </div>
 
-        {isMockMode && (
-          <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-md bg-amber-400/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-300">
-            <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Mock analysis mode</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span
+            className="inline-flex w-fit shrink-0 items-center gap-1.5 text-[11px] text-[#8a8a8a]"
+            aria-label={
+              isLoadingStats
+                ? 'Loading Detection Lab submission count'
+                : detectionLabSubmissions === null
+                  ? 'Detection Lab submission count unavailable'
+                  : `${detectionLabSubmissions} Detection Lab submissions`
+            }
+          >
+            <span>Lab submissions</span>
+            <span className="tabular-nums font-medium text-[#d0d0d0]">
+              {isLoadingStats
+                ? '—'
+                : detectionLabSubmissions === null
+                  ? 'Unavailable'
+                  : detectionLabSubmissions}
+            </span>
           </span>
-        )}
+          {isMockMode && (
+            <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-md bg-amber-400/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-300">
+              <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Mock analysis mode</span>
+            </span>
+          )}
+        </div>
       </section>
 
       {loadError && (
@@ -506,15 +568,34 @@ function DetectionLab({ onShowsSync }) {
                         {resultHeader.title}
                       </span>
                     </div>
-                    <ClassificationBadge
-                      classification={result.classification}
-                      size="sm"
-                      variant="dark"
-                    />
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <ClassificationBadge
+                        classification={result.classification}
+                        size="sm"
+                        variant="dark"
+                      />
+                      <span
+                        className={`inline-flex items-center rounded-md border px-2.5 py-1 text-[10px] font-medium ${
+                          isConfirmedResult
+                            ? 'border-emerald-300/20 bg-emerald-400/[0.06] text-emerald-300'
+                            : 'border-amber-300/20 bg-amber-400/[0.06] text-amber-300'
+                        }`}
+                      >
+                        {isConfirmedResult
+                          ? 'Confirmed result'
+                          : 'Unconfirmed result'}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Structured Details */}
                   <div className="divide-y divide-[#292929] p-4 text-xs">
+                    {!isConfirmedResult && !result.isMockResponse && (
+                      <div className="mb-3.5 rounded-md border border-amber-300/20 bg-amber-400/[0.06] px-3 py-2.5 text-[11px] leading-relaxed text-amber-200">
+                        This classification is unconfirmed and should not be
+                        treated as a confirmed AI result.
+                      </div>
+                    )}
                     {(result.show || result.analyzedShow) && (
                       <div className="pb-3.5">
                         <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8a8a8a]">

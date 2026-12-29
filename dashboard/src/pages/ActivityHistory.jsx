@@ -11,13 +11,20 @@ import {
 import ClassificationBadge from '../components/ClassificationBadge'
 import { getActivity, isMockMode } from '../services/api'
 
-const FILTER_OPTIONS = ['All', 'Safe', 'Potential Spoiler', 'Major Spoiler']
+const FILTER_OPTIONS = [
+  'All',
+  'Safe',
+  'Potential Spoiler',
+  'Major Spoiler',
+  'Unconfirmed',
+]
 
 const FILTER_ACTIVE_STYLES = {
   All: 'bg-[#FEFE2F] text-black',
   Safe: 'bg-emerald-400/10 text-emerald-300',
   'Potential Spoiler': 'bg-amber-400/10 text-amber-300',
   'Major Spoiler': 'bg-rose-400/10 text-rose-300',
+  Unconfirmed: 'bg-white/[0.08] text-[#e4e4e4]',
 }
 
 const SEVERITY_ACCENTS = {
@@ -43,6 +50,13 @@ function formatConfidencePercent(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null
   const normalized = value <= 1 ? value * 100 : value
   return `${Math.round(Math.max(0, Math.min(100, normalized)))}%`
+}
+
+function getOriginLabel(origin) {
+  if (origin === 'reddit') return 'Reddit'
+  if (origin === 'detection_lab') return 'Detection Lab'
+  if (origin === 'legacy') return 'Legacy'
+  return origin || 'Origin unavailable'
 }
 
 function ActivityHistory() {
@@ -88,13 +102,26 @@ function ActivityHistory() {
       Safe: 0,
       'Potential Spoiler': 0,
       'Major Spoiler': 0,
+      Unconfirmed: 0,
     }
+    const confirmationAvailable =
+      !isMockMode &&
+      activity.every((item) => typeof item.isConfirmed === 'boolean')
     let hidden = 0
     let visibilityPresent = false
 
     for (const item of activity) {
-      if (item.classification in counts) {
+      if (
+        confirmationAvailable &&
+        item.isConfirmed === true &&
+        ['Safe', 'Potential Spoiler', 'Major Spoiler'].includes(
+          item.classification,
+        )
+      ) {
         counts[item.classification] += 1
+      }
+      if (confirmationAvailable && item.isConfirmed === false) {
+        counts.Unconfirmed += 1
       }
       if (item.visibility === 'hidden' || item.visibility === 'revealed') {
         visibilityPresent = true
@@ -102,6 +129,13 @@ function ActivityHistory() {
           hidden += 1
         }
       }
+    }
+
+    if (!confirmationAvailable) {
+      counts.Safe = null
+      counts['Potential Spoiler'] = null
+      counts['Major Spoiler'] = null
+      counts.Unconfirmed = null
     }
 
     return {
@@ -116,7 +150,10 @@ function ActivityHistory() {
 
     return activity.filter((item) => {
       const matchesClassification =
-        activeFilter === 'All' || item.classification === activeFilter
+        activeFilter === 'All' ||
+        (activeFilter === 'Unconfirmed'
+          ? item.isConfirmed === false
+          : item.classification === activeFilter)
       if (!matchesClassification) return false
 
       if (!query) return true
@@ -134,20 +171,30 @@ function ActivityHistory() {
   }
 
   const summaryItems = [
-    { label: 'Total Records', value: totalRecords, tone: 'text-white' },
+    { label: 'Recent Records', value: totalRecords, tone: 'text-white' },
     {
-      label: 'Major Spoilers',
+      label: 'Confirmed Safe',
+      value: filterCounts.Safe,
+      tone: 'text-emerald-300',
+    },
+    {
+      label: 'Confirmed Potential',
+      value: filterCounts['Potential Spoiler'],
+      tone: 'text-amber-300',
+    },
+    {
+      label: 'Confirmed Major',
       value: filterCounts['Major Spoiler'],
       tone: 'text-rose-300',
     },
     {
-      label: 'Potential Spoilers',
-      value: filterCounts['Potential Spoiler'],
-      tone: 'text-amber-300',
+      label: 'Unconfirmed',
+      value: filterCounts.Unconfirmed,
+      tone: 'text-[#d0d0d0]',
     },
-    hasAnyVisibility
-      ? { label: 'Kept Hidden', value: hiddenCount, tone: 'text-[#FEFE2F]' }
-      : { label: 'Safe', value: filterCounts.Safe, tone: 'text-emerald-300' },
+    ...(hasAnyVisibility
+      ? [{ label: 'Kept Hidden', value: hiddenCount, tone: 'text-[#FEFE2F]' }]
+      : []),
   ]
 
   return (
@@ -161,6 +208,10 @@ function ActivityHistory() {
             Review analyzed content, its classification, and the reason it was
             flagged.
           </p>
+          <p className="mt-1 text-[10px] leading-relaxed text-[#8a8a8a]">
+            Summary counts describe recent records returned here, not lifetime
+            totals.
+          </p>
         </div>
 
         {isMockMode && (
@@ -173,7 +224,7 @@ function ActivityHistory() {
 
       <section
         aria-label="Activity summary"
-        className="grid grid-cols-2 gap-4 rounded-lg border border-[#292929] bg-[#111111] p-4 sm:grid-cols-4"
+        className="grid grid-cols-2 gap-4 rounded-lg border border-[#292929] bg-[#111111] p-4 sm:grid-cols-3 xl:grid-cols-6"
       >
         {summaryItems.map((metric) => (
           <div
@@ -186,7 +237,11 @@ function ActivityHistory() {
             <p
               className={`tabular-nums mt-1 text-2xl font-medium tracking-tight ${metric.tone}`}
             >
-              {isLoading ? '—' : metric.value}
+              {isLoading
+                ? '—'
+                : metric.value === null
+                  ? 'Unavailable'
+                  : metric.value}
             </p>
           </div>
         ))}
@@ -196,7 +251,7 @@ function ActivityHistory() {
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div
             role="group"
-            aria-label="Filter activity by classification"
+            aria-label="Filter activity by classification and confirmation"
             className="flex flex-wrap items-center gap-1.5"
           >
             {FILTER_OPTIONS.map((filter) => {
@@ -222,7 +277,11 @@ function ActivityHistory() {
                         : 'text-[#8a8a8a]'
                     }`}
                   >
-                    {isLoading ? '–' : filterCounts[filter]}
+                    {isLoading
+                      ? '–'
+                      : filterCounts[filter] === null
+                        ? '—'
+                        : filterCounts[filter]}
                   </span>
                 </button>
               )
@@ -386,6 +445,24 @@ function ActivityHistory() {
                             {item.contentType}
                           </span>
                         )}
+                        <span className="rounded-md border border-[#333333] bg-[#181818] px-2 py-1 text-[11px] font-medium text-[#b8b8b8]">
+                          {getOriginLabel(item.origin)}
+                        </span>
+                        <span
+                          className={`rounded-md border px-2 py-1 text-[11px] font-medium ${
+                            item.isConfirmed === true
+                              ? 'border-emerald-300/20 bg-emerald-400/[0.06] text-emerald-300'
+                              : item.isConfirmed === false
+                                ? 'border-amber-300/20 bg-amber-400/[0.06] text-amber-300'
+                                : 'border-[#333333] bg-[#181818] text-[#8a8a8a]'
+                          }`}
+                        >
+                          {item.isConfirmed === true
+                            ? 'Confirmed'
+                            : item.isConfirmed === false
+                              ? 'Unconfirmed'
+                              : 'Confirmation unavailable'}
+                        </span>
                         {item.source && (
                           <span className="rounded-md border border-[#333333] bg-[#181818] px-2 py-1 text-[11px] font-medium capitalize text-[#b8b8b8]">
                             {item.source}

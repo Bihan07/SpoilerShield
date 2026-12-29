@@ -119,6 +119,11 @@ function normalizeActivityItem(item, index) {
       typeof item.source === 'string' && item.source.trim()
         ? item.source.trim()
         : null,
+    origin: typeof item.origin === 'string' ? item.origin : null,
+    isConfirmed:
+      typeof item.isConfirmed === 'boolean' ? item.isConfirmed : null,
+    redditItemId:
+      typeof item.redditItemId === 'string' ? item.redditItemId : null,
     visibility,
   }
 }
