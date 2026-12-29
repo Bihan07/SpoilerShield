@@ -164,12 +164,21 @@ function noteProtectedShows(shows, initial = false) {
   console.log("[SpoilerShield] Viewing progress changed. Cleared analysis dedupe cache.");
 }
 
-function analysisDedupeKey(body) {
+function analysisDedupeKey(body, uniqueRequestId = "") {
   const text = body.text.replace(/\s+/g, " ").trim().toLowerCase();
   const show = (body.show || "").trim().toLowerCase();
   const contentType = body.contentType === "comment" ? "comment" : "post";
   const subreddit = (body.subreddit || "").trim().toLowerCase();
-  return JSON.stringify([text, show, contentType, subreddit]);
+  const identity =
+    body.origin === "reddit" ? body.redditItemId || uniqueRequestId : "";
+  return JSON.stringify([
+    body.origin,
+    identity,
+    text,
+    show,
+    contentType,
+    subreddit
+  ]);
 }
 
 function prepareAnalyzeBody(payload) {
@@ -182,6 +191,13 @@ function prepareAnalyzeBody(payload) {
   const subreddit =
     typeof payload?.subreddit === "string" && payload.subreddit.trim()
       ? payload.subreddit.trim().slice(0, 100)
+      : null;
+  const origin = payload?.origin === "detection_lab" ? "detection_lab" : "reddit";
+  const rawRedditItemId =
+    typeof payload?.redditItemId === "string" ? payload.redditItemId.trim() : "";
+  const redditItemId =
+    origin === "reddit" && rawRedditItemId.length <= 120
+      ? rawRedditItemId || null
       : null;
 
   if (!rawText) {
@@ -197,7 +213,9 @@ function prepareAnalyzeBody(payload) {
       text: rawText.slice(0, MAX_TEXT_LENGTH),
       show,
       contentType,
-      subreddit
+      subreddit,
+      origin,
+      redditItemId
     }
   };
 }
@@ -367,7 +385,11 @@ function scheduleAnalysis(payload, rawPriority = 2) {
   }
 
   const priority = normalizePriority(rawPriority);
-  const key = analysisDedupeKey(prepared.body);
+  const uniqueRequestId =
+    prepared.body.origin === "reddit" && !prepared.body.redditItemId
+      ? makeAnalysisJobId()
+      : "";
+  const key = analysisDedupeKey(prepared.body, uniqueRequestId);
   const cached = dedupeResults.get(key);
   if (cached) {
     return Promise.resolve(cached);

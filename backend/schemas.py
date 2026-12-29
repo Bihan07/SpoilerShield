@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 Classification = Literal["SAFE", "POTENTIAL_SPOILER", "MAJOR_SPOILER"]
 ContentType = Literal["post", "comment"]
 AnalysisSource = Literal["mock", "gemini", "cache", "fallback"]
+AnalysisOrigin = Literal["reddit", "detection_lab"]
+ActivityOrigin = Literal["reddit", "detection_lab", "legacy"]
 
 
 class ProtectedShow(BaseModel):
@@ -36,6 +38,8 @@ class AnalyzeRequest(BaseModel):
     show: Optional[str] = Field(default=None, max_length=120)
     contentType: ContentType = Field(default="post")
     subreddit: Optional[str] = Field(default=None, max_length=100)
+    redditItemId: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    origin: AnalysisOrigin = "detection_lab"
 
     @field_validator("text")
     @classmethod
@@ -44,6 +48,20 @@ class AnalyzeRequest(BaseModel):
         if not cleaned:
             raise ValueError("Text to analyze cannot be empty.")
         return cleaned
+
+    @field_validator("redditItemId")
+    @classmethod
+    def strip_reddit_item_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    @model_validator(mode="after")
+    def require_reddit_origin_for_item_id(self) -> "AnalyzeRequest":
+        if self.redditItemId is not None and self.origin != "reddit":
+            raise ValueError("redditItemId is only valid for Reddit analyses.")
+        return self
 
 
 class AnalyzeResponse(BaseModel):
@@ -57,6 +75,7 @@ class AnalyzeResponse(BaseModel):
 
 class BatchAnalyzeItem(AnalyzeRequest):
     id: str = Field(..., min_length=1, max_length=120)
+    origin: AnalysisOrigin = "reddit"
 
     @field_validator("id")
     @classmethod
@@ -97,8 +116,23 @@ class ActivityEntry(BaseModel):
     subreddit: Optional[str] = None
     textPreview: str = Field(..., max_length=160)
     source: AnalysisSource = "mock"
+    origin: ActivityOrigin = "legacy"
+    redditItemId: Optional[str] = None
+    isConfirmed: bool = False
 
 
 class ActivityResponse(BaseModel):
     activity: list[ActivityEntry]
     total: int
+
+
+class ActivityStatsResponse(BaseModel):
+    contentAnalysed: int
+    spoilersDetected: int
+    safe: int
+    potentialSpoilers: int
+    majorSpoilers: int
+    unclassifiedRedditItems: int
+    unidentifiedRedditAnalyses: int
+    detectionLabSubmissions: int
+    fallbackResults: int

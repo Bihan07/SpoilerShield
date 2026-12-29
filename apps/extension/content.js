@@ -141,9 +141,31 @@
     return cleanText(el.textContent);
   }
 
+  function normalizeRedditItemId(value, kind, allowRawId = false) {
+    const candidate = typeof value === "string" ? value.trim() : "";
+    const typePrefix = kind === "post" ? "t3" : "t1";
+    const prefix = `${typePrefix}_`;
+    const fullnameMatch = /^(t[13])_([a-z0-9]{1,32})$/.exec(candidate);
+
+    if (candidate.startsWith("t1_") || candidate.startsWith("t3_")) {
+      return fullnameMatch && fullnameMatch[1] === typePrefix
+        ? candidate
+        : null;
+    }
+
+    if (allowRawId && /^[a-z0-9]{1,32}$/.test(candidate)) {
+      return `${prefix}${candidate}`;
+    }
+
+    return null;
+  }
+
   function extractPostData(el) {
     if (isOldReddit()) {
-      const id = el.getAttribute("data-fullname") || "";
+      const id = normalizeRedditItemId(
+        el.getAttribute("data-fullname"),
+        "post"
+      );
       const titleEl = queryOwnElement(el, ["a.title"], ".thing.link");
       const bodyEl = queryOwnElement(el, [".expando .md"], ".thing.link");
       const title = readCleanElementText(titleEl);
@@ -163,7 +185,7 @@
     }
 
     if (isLegacyNewReddit()) {
-      const id = el.getAttribute("id") || "";
+      const id = normalizeRedditItemId(el.getAttribute("id"), "post", true);
       const titleEl = queryOwnElement(
         el,
         ["h3", '[data-adclicklocation="title"] h3', '[data-testid="post-title"]'],
@@ -190,7 +212,7 @@
       };
     }
 
-    const id = el.getAttribute("id") || "";
+    const id = normalizeRedditItemId(el.getAttribute("id"), "post", true);
     const titleEl = queryOwnElement(
       el,
       ['[slot="title"]', 'a[slot="title"]', "h1"],
@@ -228,7 +250,10 @@
       getSubredditForElement(document.querySelector(post));
 
     if (isOldReddit()) {
-      const id = el.getAttribute("data-fullname") || "";
+      const id = normalizeRedditItemId(
+        el.getAttribute("data-fullname"),
+        "comment"
+      );
       const bodyEl = queryOwnElement(
         el,
         [".entry > form .usertext-body .md", ".usertext-body .md"],
@@ -246,7 +271,7 @@
     }
 
     if (isLegacyNewReddit()) {
-      const id = el.getAttribute("id") || "";
+      const id = normalizeRedditItemId(el.getAttribute("id"), "comment", true);
       const bodyEl = queryOwnElement(
         el,
         ['[data-testid="comment"] > div .RichTextJSON-root', ".RichTextJSON-root"],
@@ -263,7 +288,9 @@
       };
     }
 
-    const id = el.getAttribute("thingid") || el.getAttribute("id") || "";
+    const id =
+      normalizeRedditItemId(el.getAttribute("thingid"), "comment", true) ||
+      normalizeRedditItemId(el.getAttribute("id"), "comment", true);
     const bodyEl = queryOwnElement(
       el,
       ['[slot="comment"]', '[id$="-post-rtjson-content"]', ".md"],
@@ -563,7 +590,9 @@
       text: data.text,
       show: matchedShow.show,
       contentType: data.kind,
-      subreddit: data.subreddit || null
+      subreddit: data.subreddit || null,
+      origin: "reddit",
+      redditItemId: data.id || null
     };
     insertBannerForTarget(item.ui.banner, wrapped);
     protectedItems.set(data.element, item);
@@ -838,7 +867,9 @@
           text: data.text,
           show: matchedShow.show,
           contentType: data.kind,
-          subreddit: data.subreddit || null
+          subreddit: data.subreddit || null,
+          origin: "reddit",
+          redditItemId: data.id || null
         };
         analysisWaitQueue.push({
           item: existingProtected,
@@ -1210,7 +1241,9 @@
           text: data.text,
           show: matchedShow.show,
           contentType: data.kind,
-          subreddit: data.subreddit || null
+          subreddit: data.subreddit || null,
+          origin: "reddit",
+          redditItemId: data.id || null
         }
       });
       queuedAny = true;

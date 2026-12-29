@@ -22,13 +22,15 @@ def analyze_text(payload: AnalyzeRequest) -> AnalyzeResponse:
     settings = storage.get_settings()
     result = classifier.classify_text(payload, settings.protectedShows)
 
-    # Local Gemini rate-limit refusals are retryable and are not real verdicts.
+    # Retryable rate-limit refusals are not final analysis results.
     if not result.retryable:
         storage.record_activity(
             text=payload.text,
             content_type=payload.contentType,
             subreddit=payload.subreddit,
             result=result,
+            origin=payload.origin,
+            reddit_item_id=payload.redditItemId,
         )
 
     return result
@@ -48,6 +50,8 @@ def analyze_batch(payload: BatchAnalyzeRequest) -> BatchAnalyzeResponse:
                 content_type=item.contentType,
                 subreddit=item.subreddit,
                 result=result,
+                origin=item.origin,
+                reddit_item_id=item.redditItemId,
             )
         response_results.append(
             BatchAnalyzeResult(id=item.id, **result.model_dump())

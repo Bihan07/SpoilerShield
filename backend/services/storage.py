@@ -2,21 +2,23 @@ import json
 from pathlib import Path
 from threading import Lock
 from typing import Any
-from uuid import uuid4
 
 from schemas import (
+    ActivityOrigin,
     ActivityEntry,
+    ActivityStatsResponse,
+    AnalysisOrigin,
     AnalyzeResponse,
     ContentType,
     ProtectedShow,
     SettingsPayload,
 )
+from services import activity_store
 
 STATE_DIR = Path(__file__).resolve().parent.parent / "state"
 SETTINGS_FILE = STATE_DIR / "settings.json"
 ACTIVITY_FILE = STATE_DIR / "activity.json"
-MAX_ACTIVITY_ITEMS = 50
-PREVIEW_LENGTH = 120
+ACTIVITY_DB_FILE = STATE_DIR / "activity.sqlite3"
 
 DEFAULT_SETTINGS = SettingsPayload(
     protectedShows=[
@@ -64,52 +66,56 @@ def save_settings(payload: SettingsPayload) -> SettingsPayload:
         return payload
 
 
-def _make_preview(text: str) -> str:
-    collapsed = " ".join(text.split())
-    if len(collapsed) <= PREVIEW_LENGTH:
-        return collapsed
-    return f"{collapsed[:PREVIEW_LENGTH].rstrip()}..."
-
-
 def record_activity(
     *,
     text: str,
     content_type: ContentType,
     subreddit: str | None,
     result: AnalyzeResponse,
+    origin: AnalysisOrigin = "detection_lab",
+    reddit_item_id: str | None = None,
 ) -> ActivityEntry:
-    entry = ActivityEntry(
-        id=str(uuid4()),
-        show=result.show,
-        classification=result.classification,
-        reason=result.reason,
-        confidence=result.confidence,
-        contentType=content_type,
+    return activity_store.record_activity(
+        database_path=ACTIVITY_DB_FILE,
+        legacy_file=ACTIVITY_FILE,
+        text=text,
+        content_type=content_type,
         subreddit=subreddit,
-        textPreview=_make_preview(text),
-        source=result.source,
+        result=result,
+        origin=origin,
+        reddit_item_id=reddit_item_id,
     )
 
-    with _lock:
-        raw = _read_json(ACTIVITY_FILE)
-        items = raw if isinstance(raw, list) else []
-        items.insert(0, entry.model_dump(mode="json"))
-        items = items[:MAX_ACTIVITY_ITEMS]
-        _write_json(ACTIVITY_FILE, items)
 
-    return entry
+def get_activity(
+    limit: int = 20,
+    origin: ActivityOrigin | None = None,
+) -> list[ActivityEntry]:
+    return activity_store.get_activity(
+        database_path=ACTIVITY_DB_FILE,
+        legacy_file=ACTIVITY_FILE,
+        limit=limit,
+        origin=origin,
+    )
 
 
-def get_activity(limit: int = 20) -> list[ActivityEntry]:
-    safe_limit = max(1, min(limit, MAX_ACTIVITY_ITEMS))
-    with _lock:
-        raw = _read_json(ACTIVITY_FILE)
-        if not isinstance(raw, list):
-            return []
-        entries: list[ActivityEntry] = []
-        for item in raw[:safe_limit]:
-            try:
-                entries.append(ActivityEntry.model_validate(item))
-            except Exception:
-                continue
-        return entries
+def get_activity_stats() -> ActivityStatsResponse:
+    return activity_store.get_stats(
+        database_path=ACTIVITY_DB_FILE,
+        legacy_file=ACTIVITY_FILE,
+    )
+
+
+def initialize_activity_store() -> dict[str, Any]:
+    return activity_store.initialize_activity_store(
+        database_path=ACTIVITY_DB_FILE,
+        legacy_file=ACTIVITY_FILE,
+    )
+
+
+def get_activity_migration_report() -> dict[str, Any] | None:
+    activity_store.initialize_activity_store(
+        database_path=ACTIVITY_DB_FILE,
+        legacy_file=ACTIVITY_FILE,
+    )
+    return activity_store.get_migration_report(ACTIVITY_DB_FILE)
