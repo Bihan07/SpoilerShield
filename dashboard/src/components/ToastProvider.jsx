@@ -5,21 +5,21 @@ const ToastContext = createContext(null)
 
 const TOAST_STYLES = {
   success: {
-    container: 'border-emerald-200/90 bg-white text-slate-900',
-    iconWrap: 'bg-emerald-50 text-emerald-600 ring-emerald-200/80',
-    bar: 'bg-emerald-500',
+    container: 'border-emerald-300/15 bg-[#20232b] text-slate-100',
+    iconWrap: 'bg-emerald-400/10 text-emerald-300 ring-emerald-300/15',
+    bar: 'bg-emerald-400',
     icon: CheckCircle2,
   },
   error: {
-    container: 'border-rose-200/90 bg-white text-slate-900',
-    iconWrap: 'bg-rose-50 text-rose-600 ring-rose-200/80',
-    bar: 'bg-rose-500',
+    container: 'border-rose-300/15 bg-[#20232b] text-slate-100',
+    iconWrap: 'bg-rose-400/10 text-rose-300 ring-rose-300/15',
+    bar: 'bg-rose-400',
     icon: AlertCircle,
   },
   info: {
-    container: 'border-indigo-200/90 bg-white text-slate-900',
-    iconWrap: 'bg-indigo-50 text-indigo-600 ring-indigo-200/80',
-    bar: 'bg-indigo-600',
+    container: 'border-indigo-300/15 bg-[#20232b] text-slate-100',
+    iconWrap: 'bg-indigo-300/10 text-indigo-200 ring-indigo-300/15',
+    bar: 'bg-indigo-300',
     icon: Info,
   },
 }
@@ -68,7 +68,7 @@ export function ToastProvider({ children }) {
             <div
               key={toast.id}
               role={toast.variant === 'error' ? 'alert' : 'status'}
-              className={`toast-enter pointer-events-auto relative overflow-hidden rounded-2xl border p-4 shadow-lg shadow-slate-900/8 ${style.container}`}
+              className={`toast-enter pointer-events-auto relative overflow-hidden rounded-xl border p-4 shadow-lg shadow-black/30 ${style.container}`}
             >
               <span
                 className={`absolute inset-y-0 left-0 w-1 ${style.bar}`}
@@ -76,18 +76,18 @@ export function ToastProvider({ children }) {
               />
               <div className="flex items-start gap-3 pl-1">
                 <span
-                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 ${style.iconWrap}`}
+                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ${style.iconWrap}`}
                 >
                   <Icon className="h-4 w-4" strokeWidth={2.1} />
                 </span>
                 <div className="min-w-0 flex-1">
                   {toast.title && (
-                    <p className="text-xs font-semibold text-slate-900">
+                    <p className="text-xs font-semibold text-slate-100">
                       {toast.title}
                     </p>
                   )}
                   <p
-                    className={`text-xs leading-relaxed text-slate-600 ${
+                    className={`text-xs leading-relaxed text-slate-400 ${
                       toast.title ? 'mt-0.5' : ''
                     }`}
                   >
@@ -98,7 +98,7 @@ export function ToastProvider({ children }) {
                   type="button"
                   onClick={() => dismissToast(toast.id)}
                   aria-label="Dismiss notification"
-                  className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                  className="rounded-lg p-1 text-slate-500 transition-colors hover:bg-white/[0.07] hover:text-slate-100"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

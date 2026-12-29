@@ -9,9 +9,7 @@ import {
   RefreshCw,
   ScanSearch,
   ShieldAlert,
-  ShieldCheck,
   ShieldOff,
-  SlidersHorizontal,
   Tv,
 } from 'lucide-react'
 import StatCard from '../components/StatCard'
@@ -23,10 +21,7 @@ import {
   getSettings,
   isMockMode,
 } from '../services/api'
-import {
-  getLocalPreferences,
-  normalizeSensitivity,
-} from '../services/preferences'
+import { getLocalPreferences } from '../services/preferences'
 
 function formatTimestamp(isoString) {
   const date = new Date(isoString)
@@ -40,17 +35,10 @@ function formatTimestamp(isoString) {
   }).format(date)
 }
 
-function formatSensitivity(value) {
-  const normalized = normalizeSensitivity(value)
-  if (normalized === 'low') return 'Low'
-  if (normalized === 'high') return 'High'
-  return 'Medium'
-}
-
 const TIMELINE_DOT_COLORS = {
-  Safe: 'bg-emerald-500 ring-emerald-100',
-  'Potential Spoiler': 'bg-amber-400 ring-amber-100',
-  'Major Spoiler': 'bg-rose-500 ring-rose-100',
+  Safe: 'bg-emerald-400 ring-emerald-400/20',
+  'Potential Spoiler': 'bg-amber-400 ring-amber-400/20',
+  'Major Spoiler': 'bg-rose-400 ring-rose-400/20',
 }
 
 function Overview({ onNavigate, onShowsSync }) {
@@ -125,43 +113,39 @@ function Overview({ onNavigate, onShowsSync }) {
   const contentAnalyzedValue = isMockMode ? stats.scansToday : activityTotal
 
   return (
-    <div className="space-y-6">
-      {/* Welcome Banner */}
-      <section className="shadow-card relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-7">
-        <div
-          className="pointer-events-none absolute -top-20 -right-16 h-52 w-52 rounded-full bg-indigo-100/50 blur-3xl"
-          aria-hidden="true"
-        />
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+    <div className="space-y-9">
+      {/* Welcome */}
+      <section className="relative border-b border-white/[0.08] pb-8 sm:pb-10">
+        <div className="flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200/70">
-              <span>SpoilerShield Control Center</span>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-indigo-200/80">
+              SpoilerShield
             </div>
-            <h2 className="mt-3 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
+            <h2 className="mt-3 font-serif text-3xl font-medium tracking-tight text-slate-100 sm:text-4xl">
               Enjoy the story. Not the spoilers.
             </h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+            <p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">
               {isMockMode
                 ? 'Viewing sample dashboard data. Connect the FastAPI backend to load live watchlist and activity records.'
                 : 'Monitor your protected watchlist, review analyzed activity, and test posts against the FastAPI backend.'}
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             {onNavigate && (
               <>
                 <button
                   type="button"
                   onClick={() => onNavigate('shows')}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-xs transition-all hover:border-slate-300 hover:bg-slate-50"
+                  className="inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.03] px-4 py-2.5 text-xs font-medium text-slate-200 transition-colors hover:border-white/[0.2] hover:bg-white/[0.07] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300"
                 >
-                  <Tv className="h-3.5 w-3.5 text-indigo-600" />
+                  <Tv className="h-3.5 w-3.5 text-indigo-200" />
                   <span>Manage Shows</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate('lab')}
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-700 to-violet-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:from-indigo-800 hover:to-violet-700"
+                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-300/15 px-4 py-2.5 text-xs font-medium text-indigo-100 transition-colors hover:bg-indigo-300/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300"
                 >
                   <FlaskConical className="h-3.5 w-3.5" />
                   <span>Detection Lab</span>
@@ -176,13 +160,13 @@ function Overview({ onNavigate, onShowsSync }) {
       {error && (
         <div
           role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-lg border border-rose-300/20 bg-rose-400/[0.07] px-4 py-3 text-sm text-rose-200 sm:flex-row sm:items-center sm:justify-between"
         >
           <span>{error}</span>
           <button
             type="button"
             onClick={() => loadOverviewData()}
-            className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100/60"
+            className="inline-flex w-fit items-center gap-1.5 rounded-md border border-rose-300/20 bg-rose-400/[0.08] px-3 py-1.5 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-400/[0.14]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Retry</span>
@@ -193,7 +177,7 @@ function Overview({ onNavigate, onShowsSync }) {
       {/* Key Metrics Grid */}
       <section
         aria-label="Overview statistics"
-        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
       >
         <StatCard
           label="Protected Shows"
@@ -233,96 +217,17 @@ function Overview({ onNavigate, onShowsSync }) {
         />
       </section>
 
-      {/* Analytics Row: Activity Chart + Protection Posture */}
-      <div className="grid gap-6 xl:grid-cols-3">
-        <div className="xl:col-span-2">
-          <ActivityChart activity={activity} isMockMode={isMockMode} />
-        </div>
-
-        {/* Protection Posture Summary Card */}
-        <section className="shadow-card flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6">
-          <div>
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
-              <div className="flex items-start gap-3">
-                <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ${
-                    isProtectionActive
-                      ? 'bg-emerald-50 text-emerald-700 ring-emerald-200/70'
-                      : 'bg-slate-100 text-slate-500 ring-slate-200'
-                  }`}
-                >
-                  {isProtectionActive ? (
-                    <ShieldCheck className="h-[18px] w-[18px]" strokeWidth={2} />
-                  ) : (
-                    <ShieldOff className="h-[18px] w-[18px]" strokeWidth={2} />
-                  )}
-                </span>
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    Protection Posture
-                  </h3>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Local browser preferences
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <dl className="mt-4 divide-y divide-slate-100 text-xs">
-              <div className="flex items-center justify-between py-2.5">
-                <dt className="text-slate-500">Master Protection</dt>
-                <dd
-                  className={`rounded-full px-2 py-0.5 font-semibold ring-1 ${
-                    isProtectionActive
-                      ? 'bg-emerald-50 text-emerald-700 ring-emerald-200/80'
-                      : 'bg-slate-100 text-slate-600 ring-slate-200'
-                  }`}
-                >
-                  {isProtectionActive ? 'Enabled' : 'Paused'}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-2.5">
-                <dt className="text-slate-500">Sensitivity</dt>
-                <dd className="font-semibold text-slate-900">
-                  {formatSensitivity(preferences.sensitivity)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-2.5">
-                <dt className="text-slate-500">Reddit Guard</dt>
-                <dd className="font-semibold text-slate-900">
-                  {preferences.redditEnabled ? 'Enabled' : 'Disabled'}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-2.5">
-                <dt className="text-slate-500">Blur Potential Spoilers</dt>
-                <dd className="font-semibold text-slate-900">
-                  {preferences.blurPotentialSpoilers ? 'On' : 'Off'}
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          {onNavigate && (
-            <button
-              type="button"
-              onClick={() => onNavigate('settings')}
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>Configure Settings</span>
-            </button>
-          )}
-        </section>
-      </div>
+      {/* Activity Chart */}
+      <ActivityChart activity={activity} isMockMode={isMockMode} />
 
       {/* Recent Activity Timeline */}
-      <section className="shadow-card overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
-        <div className="flex flex-col gap-2 border-b border-slate-100 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+      <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#1d2028]">
+        <div className="flex flex-col gap-3 border-b border-white/[0.07] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-sm font-semibold text-slate-100">
               Recent Protection Activity
             </h3>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-400">
               {isMockMode
                 ? 'Safely truncated sample previews — backend not connected.'
                 : 'Latest analyzed records returned by GET /activity.'}
@@ -330,14 +235,14 @@ function Overview({ onNavigate, onShowsSync }) {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex w-fit items-center rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+            <span className="inline-flex w-fit items-center rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-slate-400">
               {isLoading ? 'Loading…' : `${recentActivity.length} recent`}
             </span>
             {onNavigate && (
               <button
                 type="button"
                 onClick={() => onNavigate('activity')}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 transition-colors hover:text-indigo-900"
+                className="inline-flex items-center gap-1 text-xs font-medium text-indigo-200 transition-colors hover:text-indigo-100"
               >
                 <span>View all</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -347,29 +252,29 @@ function Overview({ onNavigate, onShowsSync }) {
         </div>
 
         {isLoading ? (
-          <div className="space-y-3 p-6">
+          <div className="space-y-3 p-5 sm:p-6">
             {[1, 2, 3].map((row) => (
               <div
                 key={row}
-                className="flex flex-col gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-4 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] p-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="space-y-2">
-                  <div className="h-3.5 w-64 max-w-full animate-pulse rounded bg-slate-200/80" />
-                  <div className="h-2.5 w-40 animate-pulse rounded bg-slate-200/60" />
+                  <div className="h-3.5 w-64 max-w-full animate-pulse rounded bg-white/[0.09]" />
+                  <div className="h-2.5 w-40 animate-pulse rounded bg-white/[0.06]" />
                 </div>
-                <div className="h-6 w-28 animate-pulse rounded-full bg-slate-200/70" />
+                <div className="h-6 w-28 animate-pulse rounded-md bg-white/[0.07]" />
               </div>
             ))}
           </div>
         ) : recentActivity.length === 0 ? (
-          <div className="px-6 py-12 text-center">
-            <p className="text-sm font-medium text-slate-700">No recent activity yet</p>
-            <p className="mt-1 text-xs text-slate-500">
+          <div className="px-6 py-14 text-center">
+            <p className="text-sm font-medium text-slate-200">No recent activity yet</p>
+            <p className="mt-1.5 text-xs text-slate-500">
               Analyzed content will appear here once requests hit /analyze.
             </p>
           </div>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-white/[0.06]">
             {recentActivity.map((item) => {
               const hasVisibility =
                 item.visibility === 'hidden' || item.visibility === 'revealed'
@@ -381,24 +286,24 @@ function Overview({ onNavigate, onShowsSync }) {
               return (
                 <li
                   key={item.id}
-                  className="px-6 py-4 transition-colors duration-150 hover:bg-slate-50/80"
+                  className="px-5 py-5 transition-colors duration-150 hover:bg-white/[0.025] sm:px-6"
                 >
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                     <div className="flex min-w-0 flex-1 items-start gap-3.5">
                       <span
-                        className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ring-4 ${dotClass}`}
+                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ring-4 ${dotClass}`}
                         aria-hidden="true"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-slate-800 sm:whitespace-normal">
+                        <p className="truncate text-sm font-medium leading-relaxed text-slate-200 sm:whitespace-normal">
                           {item.preview || item.reason || 'Analyzed content'}
                         </p>
-                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                          <span className="font-semibold text-slate-700">
+                        <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
+                          <span className="font-medium text-slate-300">
                             {item.show}
                           </span>
                           {item.subreddit && (
-                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                            <span className="text-[11px] font-medium text-slate-400">
                               {item.subreddit}
                             </span>
                           )}
@@ -418,13 +323,16 @@ function Overview({ onNavigate, onShowsSync }) {
                     </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-2 pl-6 lg:pl-0">
-                      <ClassificationBadge classification={item.classification} />
+                      <ClassificationBadge
+                        classification={item.classification}
+                        variant="dark"
+                      />
                       {hasVisibility ? (
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ${
+                          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium ring-1 ${
                             isHidden
-                              ? 'bg-slate-100 text-slate-700 ring-slate-200'
-                              : 'bg-white text-slate-500 ring-slate-200/80'
+                              ? 'bg-white/[0.07] text-slate-300 ring-white/[0.1]'
+                              : 'bg-transparent text-slate-500 ring-white/[0.08]'
                           }`}
                         >
                           {isHidden ? (
@@ -435,7 +343,7 @@ function Overview({ onNavigate, onShowsSync }) {
                           <span>{isHidden ? 'Hidden' : 'Revealed'}</span>
                         </span>
                       ) : item.source ? (
-                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium capitalize text-slate-600 ring-1 ring-slate-200/80">
+                        <span className="inline-flex items-center rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium capitalize text-slate-400">
                           {item.source}
                         </span>
                       ) : null}

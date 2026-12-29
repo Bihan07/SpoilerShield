@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { BarChart3 } from 'lucide-react'
 
 function ActivityChart({ activity = [], isMockMode = false }) {
   const { dailyData, maxDailyTotal, totals } = useMemo(() => {
@@ -81,38 +80,35 @@ function ActivityChart({ activity = [], isMockMode = false }) {
   ]
 
   return (
-    <section className="shadow-card flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6">
-      <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-start sm:justify-between">
+    <section className="rounded-xl border border-white/[0.08] bg-[#1d2028] p-6 sm:p-7">
+      <div className="flex flex-col gap-3 border-b border-white/[0.07] pb-5 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200/70">
-            <BarChart3 className="h-[18px] w-[18px]" strokeWidth={2} />
-          </span>
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-sm font-semibold text-slate-100">
               Activity by Day
             </h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Grouped directly from loaded activity records ({totalCount} total).
+            <p className="mt-1 text-xs text-slate-400">
+              Daily classification from {totalCount} loaded records.
             </p>
           </div>
         </div>
 
         {isMockMode && (
-          <span className="inline-flex w-fit items-center rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-medium text-amber-800 ring-1 ring-amber-200/80">
+          <span className="inline-flex w-fit items-center rounded-md bg-amber-400/10 px-2.5 py-1 text-[10px] font-medium text-amber-300">
             Sample Records
           </span>
         )}
       </div>
 
       {dailyData.length === 0 ? (
-        <div className="flex h-44 items-center justify-center text-xs text-slate-400">
+        <div className="flex h-44 items-center justify-center text-xs text-slate-500">
           No dated activity records available yet.
         </div>
       ) : (
-        <div className="mt-5 grid gap-6 md:grid-cols-12 md:items-end">
+        <div className="mt-6 grid gap-8 md:grid-cols-12 md:items-end">
           {/* Stacked Daily Bar Chart */}
           <div className="md:col-span-7">
-            <div className="flex h-44 items-end gap-5 rounded-xl border border-slate-100 bg-slate-50/60 px-6 pt-5 pb-3">
+            <div className="flex h-48 items-end gap-5 border-b border-white/[0.08] px-3 pt-5 pb-3 sm:px-5">
               {dailyData.map((day) => {
                 const heightPct = Math.max(
                   14,
@@ -127,12 +123,12 @@ function ActivityChart({ activity = [], isMockMode = false }) {
                     key={day.key}
                     className="flex h-full flex-1 flex-col items-center justify-end gap-2"
                   >
-                    <span className="tabular-nums text-[11px] font-semibold text-slate-600">
+                    <span className="tabular-nums text-[11px] font-medium text-slate-400">
                       {day.total}
                     </span>
                     <div
                       title={`${day.label}: ${day.Safe} Safe, ${day['Potential Spoiler']} Potential, ${day['Major Spoiler']} Major`}
-                      className="flex w-full max-w-16 flex-col-reverse overflow-hidden rounded-lg bg-slate-200/70 shadow-xs transition-transform duration-200 hover:scale-[1.03]"
+                      className="flex w-full max-w-16 flex-col-reverse overflow-hidden rounded-sm bg-white/[0.06]"
                       style={{ height: `${heightPct}%` }}
                     >
                       {day.Safe > 0 && (
@@ -162,7 +158,7 @@ function ActivityChart({ activity = [], isMockMode = false }) {
               })}
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-500">
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-400">
               {distribution.map((segment) => (
                 <span key={segment.label} className="inline-flex items-center gap-1.5">
                   <span
@@ -177,7 +173,7 @@ function ActivityChart({ activity = [], isMockMode = false }) {
 
           {/* Classification Breakdown */}
           <div className="space-y-3.5 md:col-span-5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
               Classification Breakdown
             </p>
             {distribution.map((segment) => {
@@ -188,14 +184,14 @@ function ActivityChart({ activity = [], isMockMode = false }) {
               return (
                 <div key={segment.label} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-700">
+                    <span className="font-medium text-slate-300">
                       {segment.label}
                     </span>
-                    <span className="tabular-nums text-slate-500">
+                    <span className="tabular-nums text-slate-400">
                       {segment.count} ({pct}%)
                     </span>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${segment.barColor}`}
                       style={{ width: `${pct}%` }}

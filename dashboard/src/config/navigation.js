@@ -1,7 +1,6 @@
 import {
   LayoutDashboard,
   Tv,
-  ShieldCheck,
   History,
   FlaskConical,
 } from 'lucide-react'
@@ -20,13 +19,6 @@ export const NAV_ITEMS = [
     icon: Tv,
     title: 'Protected Shows',
     subtitle: 'Manage your watchlist and keep your episode progress up to date.',
-  },
-  {
-    id: 'settings',
-    label: 'Protection Settings',
-    icon: ShieldCheck,
-    title: 'Protection Settings',
-    subtitle: 'Customize how SpoilerShield scans and hides potential spoilers on Reddit.',
   },
   {
     id: 'activity',

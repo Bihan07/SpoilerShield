@@ -143,7 +143,7 @@ function EditProgressModal({ isOpen, showItem, onClose, onSave, isSaving }) {
     >
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-slate-900/45 backdrop-blur-[3px]"
+        className="absolute inset-0 bg-[#101218]/80 backdrop-blur-[4px]"
         onClick={() => {
           if (!isSaving) onClose()
         }}
@@ -151,20 +151,20 @@ function EditProgressModal({ isOpen, showItem, onClose, onSave, isSaving }) {
       />
 
       {/* Modal Card */}
-      <div className="page-enter relative z-10 w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xl shadow-slate-900/15">
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+      <div className="page-enter relative z-10 w-full max-w-md rounded-xl border border-white/[0.1] bg-[#20232b] p-6 shadow-2xl shadow-black/40">
+        <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-5">
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200/70">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-300/10 text-indigo-200">
               <Pencil className="h-[18px] w-[18px]" strokeWidth={2} />
             </span>
             <div>
               <h2
                 id="edit-progress-title"
-                className="text-base font-semibold text-slate-900"
+                className="text-base font-medium text-slate-100"
               >
                 Edit Viewing Progress
               </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
+              <p className="mt-1 text-xs leading-relaxed text-slate-400">
                 Update the latest season and episode you have finished watching.
               </p>
             </div>
@@ -175,7 +175,7 @@ function EditProgressModal({ isOpen, showItem, onClose, onSave, isSaving }) {
             onClick={onClose}
             disabled={isSaving}
             aria-label="Close modal"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
+            className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-white/[0.07] hover:text-slate-100 disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
@@ -185,7 +185,7 @@ function EditProgressModal({ isOpen, showItem, onClose, onSave, isSaving }) {
           {submitError && (
             <div
               role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
+              className="rounded-lg border border-rose-300/20 bg-rose-400/[0.07] px-3.5 py-2.5 text-xs text-rose-200"
             >
               {submitError}
             </div>
@@ -196,11 +196,11 @@ function EditProgressModal({ isOpen, showItem, onClose, onSave, isSaving }) {
             <div className="mb-1.5 flex items-center justify-between">
               <label
                 htmlFor="edit-show-name"
-                className="text-xs font-medium text-slate-700"
+                className="text-xs font-medium text-slate-300"
               >
                 Show Name
               </label>
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
                 <Lock className="h-3 w-3" aria-hidden="true" />
                 <span>Read-only</span>
               </span>
@@ -210,7 +210,7 @@ function EditProgressModal({ isOpen, showItem, onClose, onSave, isSaving }) {
               type="text"
               value={showItem.show}
               readOnly
-              className="w-full cursor-not-allowed rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-600 focus:outline-none"
+              className="w-full cursor-not-allowed rounded-lg border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 text-sm font-medium text-slate-400 focus:outline-none"
             />
           </div>
 
@@ -218,7 +218,7 @@ function EditProgressModal({ isOpen, showItem, onClose, onSave, isSaving }) {
             <div>
               <label
                 htmlFor="edit-season-input"
-                className="mb-1.5 block text-xs font-medium text-slate-700"
+                className="mb-2 block text-xs font-medium text-slate-300"
               >
                 Season Number
               </label>
@@ -234,20 +234,20 @@ function EditProgressModal({ isOpen, showItem, onClose, onSave, isSaving }) {
                 onChange={handleChange('season')}
                 disabled={isSaving}
                 aria-invalid={Boolean(errors.season)}
-                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus:outline-none focus:ring-2 ${
+                className={`w-full rounded-lg border bg-white/[0.03] px-3.5 py-3 text-sm text-slate-100 transition-colors focus:bg-white/[0.05] focus:outline-none focus:ring-2 ${
                   errors.season
-                    ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-100'
-                    : 'border-slate-200 focus:border-indigo-400 focus:ring-indigo-100'
+                    ? 'border-rose-300/40 focus:border-rose-300/60 focus:ring-rose-300/10'
+                    : 'border-white/[0.1] focus:border-indigo-300/50 focus:ring-indigo-300/10'
                 }`}
               />
               {errors.season ? (
-                <p className="mt-1.5 text-xs text-rose-600">{errors.season}</p>
+                <p className="mt-1.5 text-xs text-rose-300">{errors.season}</p>
               ) : showMetadata ? (
-                <p className="mt-1.5 text-[11px] text-slate-500">
+                <p className="mt-1.5 text-[11px] text-slate-400">
                   Valid range: Seasons 1–{showMetadata.seasons}
                 </p>
               ) : (
-                <p className="mt-1.5 text-[11px] text-slate-400">
+                <p className="mt-1.5 text-[11px] text-slate-500">
                   Season count isn&apos;t in our catalog yet.
                 </p>
               )}
@@ -256,7 +256,7 @@ function EditProgressModal({ isOpen, showItem, onClose, onSave, isSaving }) {
             <div>
               <label
                 htmlFor="edit-episode-input"
-                className="mb-1.5 block text-xs font-medium text-slate-700"
+                className="mb-2 block text-xs font-medium text-slate-300"
               >
                 Latest Episode Watched
               </label>
@@ -271,29 +271,29 @@ function EditProgressModal({ isOpen, showItem, onClose, onSave, isSaving }) {
                 onChange={handleChange('episode')}
                 disabled={isSaving}
                 aria-invalid={Boolean(errors.episode)}
-                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus:outline-none focus:ring-2 ${
+                className={`w-full rounded-lg border bg-white/[0.03] px-3.5 py-3 text-sm text-slate-100 transition-colors focus:bg-white/[0.05] focus:outline-none focus:ring-2 ${
                   errors.episode
-                    ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-100'
-                    : 'border-slate-200 focus:border-indigo-400 focus:ring-indigo-100'
+                    ? 'border-rose-300/40 focus:border-rose-300/60 focus:ring-rose-300/10'
+                    : 'border-white/[0.1] focus:border-indigo-300/50 focus:ring-indigo-300/10'
                 }`}
               />
               {errors.episode ? (
-                <p className="mt-1.5 text-xs text-rose-600">{errors.episode}</p>
+                <p className="mt-1.5 text-xs text-rose-300">{errors.episode}</p>
               ) : maxEpisodes !== null ? (
-                <p className="mt-1.5 text-[11px] text-slate-500">
+                <p className="mt-1.5 text-[11px] text-slate-400">
                   Valid range: Episodes 1–{maxEpisodes}
                 </p>
               ) : !showMetadata ? (
-                <p className="mt-1.5 text-[11px] text-slate-400">
+                <p className="mt-1.5 text-[11px] text-slate-500">
                   Episode count isn&apos;t in our catalog yet.
                 </p>
               ) : null}
             </div>
           </div>
 
-          <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500 ring-1 ring-slate-200/70">
+          <p className="rounded-lg bg-white/[0.04] px-3 py-2.5 text-[11px] leading-relaxed text-slate-400">
             Currently saved as{' '}
-            <strong className="font-medium text-slate-700">
+            <strong className="font-medium text-slate-200">
               S{showItem.season} E{showItem.episode}
             </strong>
             . The episode you save is treated as already watched (inclusive).
@@ -304,14 +304,14 @@ function EditProgressModal({ isOpen, showItem, onClose, onSave, isSaving }) {
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+              className="rounded-lg border border-white/[0.12] bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-slate-300 transition-colors hover:bg-white/[0.07] disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSaving || isUnchanged}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-700 to-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:from-indigo-800 hover:to-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-300/15 px-4 py-2.5 text-sm font-medium text-indigo-100 transition-colors hover:bg-indigo-300/20 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Check className="h-4 w-4" />
               <span>{isSaving ? 'Saving…' : 'Save Changes'}</span>

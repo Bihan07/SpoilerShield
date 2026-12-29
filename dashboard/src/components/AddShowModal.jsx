@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, Tv, X } from 'lucide-react'
+import { Check, Plus, Search, Tv, X } from 'lucide-react'
 import {
+  KNOWN_SHOW_SEASONS,
   getEpisodeCount,
   getShowMetadata,
   normalizeShowName,
 } from '../data/showCatalog'
+import ShowPoster from './ShowPoster'
 
 const INITIAL_FORM = {
   show: '',
@@ -64,19 +66,21 @@ function validateShowForm(values, existingShows) {
 
 function AddShowModal({ isOpen, onClose, onAdd, existingShows, isSaving }) {
   const [formValues, setFormValues] = useState(INITIAL_FORM)
+  const [catalogQuery, setCatalogQuery] = useState('')
   const [errors, setErrors] = useState({})
   const [submitError, setSubmitError] = useState('')
-  const nameInputRef = useRef(null)
+  const catalogSearchRef = useRef(null)
 
   useEffect(() => {
     if (!isOpen) return
 
     setFormValues(INITIAL_FORM)
+    setCatalogQuery('')
     setErrors({})
     setSubmitError('')
 
     const timer = setTimeout(() => {
-      nameInputRef.current?.focus()
+      catalogSearchRef.current?.focus()
     }, 30)
 
     const handleKeyDown = (event) => {
@@ -99,6 +103,25 @@ function AddShowModal({ isOpen, onClose, onAdd, existingShows, isSaving }) {
     ? getEpisodeCount(formValues.show, formValues.season)
     : null
   const hasShowName = formValues.show.trim().length > 0
+  const catalogEntries = Object.values(KNOWN_SHOW_SEASONS)
+  const normalizedQuery = normalizeShowName(catalogQuery)
+  const filteredCatalog = catalogEntries.filter(({ title }) =>
+    normalizeShowName(title).includes(normalizedQuery),
+  )
+  const existingShowNames = new Set(
+    existingShows.map((item) => normalizeShowName(item.show)),
+  )
+  const exactCatalogMatch = catalogEntries.some(
+    ({ title }) => normalizeShowName(title) === normalizedQuery,
+  )
+  const customTitleExists = existingShowNames.has(normalizedQuery)
+  const canUseCustomTitle = Boolean(normalizedQuery) && !exactCatalogMatch
+
+  const selectShow = (show) => {
+    setFormValues((prev) => ({ ...prev, show, season: '1', episode: '1' }))
+    setErrors({})
+    setSubmitError('')
+  }
 
   const handleChange = (field) => (event) => {
     const nextValue = event.target.value
@@ -157,7 +180,7 @@ function AddShowModal({ isOpen, onClose, onAdd, existingShows, isSaving }) {
     >
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-slate-900/45 backdrop-blur-[3px]"
+        className="absolute inset-0 bg-[#101218]/80 backdrop-blur-[4px]"
         onClick={() => {
           if (!isSaving) onClose()
         }}
@@ -165,21 +188,21 @@ function AddShowModal({ isOpen, onClose, onAdd, existingShows, isSaving }) {
       />
 
       {/* Modal Card */}
-      <div className="page-enter relative z-10 w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xl shadow-slate-900/15">
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+      <div className="page-enter relative z-10 max-h-[calc(100vh-2rem)] w-full max-w-5xl overflow-y-auto rounded-xl border border-white/[0.1] bg-[#20232b] p-5 shadow-2xl shadow-black/40 sm:p-6">
+        <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-5">
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200/70">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-300/10 text-indigo-200">
               <Tv className="h-5 w-5" strokeWidth={2} />
             </span>
             <div>
               <h2
                 id="add-show-title"
-                className="text-base font-semibold text-slate-900"
+                className="text-base font-medium text-slate-100"
               >
                 Add Protected Show
               </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Enter the latest season and episode you have finished watching.
+              <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                Choose a show, then enter the latest season and episode you have finished watching.
               </p>
             </div>
           </div>
@@ -189,54 +212,141 @@ function AddShowModal({ isOpen, onClose, onAdd, existingShows, isSaving }) {
             onClick={onClose}
             disabled={isSaving}
             aria-label="Close modal"
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
+            className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-white/[0.07] hover:text-slate-100 disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-5">
           {submitError && (
             <div
               role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
+              className="rounded-lg border border-rose-300/20 bg-rose-400/[0.07] px-3.5 py-2.5 text-xs text-rose-200"
             >
               {submitError}
             </div>
           )}
 
-          <div>
+          <section aria-label="Choose a TV show">
             <label
-              htmlFor="show-name-input"
-              className="mb-1.5 block text-xs font-medium text-slate-700"
+              htmlFor="show-catalog-search"
+              className="mb-2 block text-xs font-medium text-slate-300"
             >
-              Show Name
+              Search the catalogue
             </label>
-            <input
-              ref={nameInputRef}
-              id="show-name-input"
-              type="text"
-              value={formValues.show}
-              onChange={handleChange('show')}
-              placeholder="e.g. Stranger Things"
-              disabled={isSaving}
-              aria-invalid={Boolean(errors.show)}
-              className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 ${
-                errors.show
-                  ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-100'
-                  : 'border-slate-200 focus:border-indigo-400 focus:ring-indigo-100'
-              }`}
-            />
-            {errors.show && (
-              <p className="mt-1.5 text-xs text-rose-600">{errors.show}</p>
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500"
+                aria-hidden="true"
+              />
+              <input
+                ref={catalogSearchRef}
+                id="show-catalog-search"
+                type="search"
+                value={catalogQuery}
+                onChange={(event) => setCatalogQuery(event.target.value)}
+                placeholder="Search 24 shows or enter a custom title"
+                disabled={isSaving}
+                aria-label="Search TV show catalogue"
+                className="w-full rounded-lg border border-white/[0.1] bg-white/[0.03] py-3 pr-4 pl-10 text-sm text-slate-100 placeholder:text-slate-500 transition-colors focus:border-indigo-300/50 focus:bg-white/[0.05] focus:outline-none focus:ring-2 focus:ring-indigo-300/10 disabled:opacity-50"
+              />
+            </div>
+
+            <div
+              className="mt-3 max-h-72 overflow-y-auto pr-1"
+              aria-label="TV show catalogue"
+            >
+              {filteredCatalog.length > 0 ? (
+                <div className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4 sm:gap-x-4 lg:grid-cols-6">
+                  {filteredCatalog.map(({ title }) => {
+                    const isSelected =
+                      normalizeShowName(formValues.show) ===
+                      normalizeShowName(title)
+                    const isAlreadyProtected = existingShowNames.has(
+                      normalizeShowName(title),
+                    )
+
+                    return (
+                      <button
+                        key={title}
+                        type="button"
+                        disabled={isSaving || isAlreadyProtected}
+                        aria-pressed={isSelected}
+                        aria-label={
+                          isAlreadyProtected
+                            ? `${title}, already protected`
+                            : `Select ${title}`
+                        }
+                        onClick={() => selectShow(title)}
+                        className="group min-w-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 disabled:cursor-not-allowed"
+                      >
+                        <div
+                          className={`relative rounded-md transition-shadow ${
+                            isSelected
+                              ? 'ring-2 ring-indigo-300'
+                              : 'group-hover:ring-1 group-hover:ring-white/25'
+                          } ${isAlreadyProtected ? 'opacity-45' : ''}`}
+                        >
+                          <ShowPoster show={title} className="rounded-md" />
+                          {isSelected && (
+                            <span className="absolute top-2 right-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-300 text-[#17191f]">
+                              <Check className="h-4 w-4" aria-hidden="true" />
+                            </span>
+                          )}
+                        </div>
+                        <span className="mt-2 block line-clamp-2 min-h-8 text-xs font-medium leading-4 text-slate-200 group-hover:text-white">
+                          {title}
+                        </span>
+                        {isAlreadyProtected && (
+                          <span className="mt-0.5 block text-[10px] text-slate-500">
+                            Already protected
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <p className="py-6 text-center text-xs text-slate-500">
+                  No catalogue titles match this search.
+                </p>
+              )}
+            </div>
+
+            {canUseCustomTitle && (
+              <button
+                type="button"
+                disabled={isSaving || customTitleExists}
+                onClick={() => selectShow(catalogQuery.trim())}
+                className="mt-3 inline-flex items-center gap-2 rounded-md border border-white/[0.1] px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:bg-white/[0.05] hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {customTitleExists
+                    ? `"${catalogQuery.trim()}" is already protected`
+                    : `Use "${catalogQuery.trim()}" as a custom title`}
+                </span>
+              </button>
             )}
-          </div>
+
+            {formValues.show && (
+              <p className="mt-3 text-xs text-slate-400" aria-live="polite">
+                Selected: <span className="font-medium text-slate-200">{formValues.show}</span>
+              </p>
+            )}
+            {errors.show && (
+              <p className="mt-2 text-xs text-rose-300" role="alert">
+                {errors.show}
+              </p>
+            )}
+          </section>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="season-input"
-                className="mb-1.5 block text-xs font-medium text-slate-700"
+                className="mb-2 block text-xs font-medium text-slate-300"
               >
                 Season Number
               </label>
@@ -251,20 +361,20 @@ function AddShowModal({ isOpen, onClose, onAdd, existingShows, isSaving }) {
                 onChange={handleChange('season')}
                 disabled={isSaving}
                 aria-invalid={Boolean(errors.season)}
-                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus:outline-none focus:ring-2 ${
+                className={`w-full rounded-lg border bg-white/[0.03] px-3.5 py-3 text-sm text-slate-100 transition-colors focus:bg-white/[0.05] focus:outline-none focus:ring-2 ${
                   errors.season
-                    ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-100'
-                    : 'border-slate-200 focus:border-indigo-400 focus:ring-indigo-100'
+                    ? 'border-rose-300/40 focus:border-rose-300/60 focus:ring-rose-300/10'
+                    : 'border-white/[0.1] focus:border-indigo-300/50 focus:ring-indigo-300/10'
                 }`}
               />
               {errors.season ? (
-                <p className="mt-1.5 text-xs text-rose-600">{errors.season}</p>
+                <p className="mt-1.5 text-xs text-rose-300">{errors.season}</p>
               ) : showMetadata ? (
-                <p className="mt-1.5 text-[11px] text-slate-500">
+                <p className="mt-1.5 text-[11px] text-slate-400">
                   Valid range: Seasons 1–{showMetadata.seasons}
                 </p>
               ) : hasShowName ? (
-                <p className="mt-1.5 text-[11px] text-slate-400">
+                <p className="mt-1.5 text-[11px] text-slate-500">
                   Season count isn&apos;t in our catalog yet.
                 </p>
               ) : null}
@@ -273,7 +383,7 @@ function AddShowModal({ isOpen, onClose, onAdd, existingShows, isSaving }) {
             <div>
               <label
                 htmlFor="episode-input"
-                className="mb-1.5 block text-xs font-medium text-slate-700"
+                className="mb-2 block text-xs font-medium text-slate-300"
               >
                 Latest Episode Watched
               </label>
@@ -288,28 +398,32 @@ function AddShowModal({ isOpen, onClose, onAdd, existingShows, isSaving }) {
                 onChange={handleChange('episode')}
                 disabled={isSaving}
                 aria-invalid={Boolean(errors.episode)}
-                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus:outline-none focus:ring-2 ${
+                className={`w-full rounded-lg border bg-white/[0.03] px-3.5 py-3 text-sm text-slate-100 transition-colors focus:bg-white/[0.05] focus:outline-none focus:ring-2 ${
                   errors.episode
-                    ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-100'
-                    : 'border-slate-200 focus:border-indigo-400 focus:ring-indigo-100'
+                    ? 'border-rose-300/40 focus:border-rose-300/60 focus:ring-rose-300/10'
+                    : 'border-white/[0.1] focus:border-indigo-300/50 focus:ring-indigo-300/10'
                 }`}
               />
               {errors.episode ? (
-                <p className="mt-1.5 text-xs text-rose-600">{errors.episode}</p>
+                <p className="mt-1.5 text-xs text-rose-300">{errors.episode}</p>
               ) : maxEpisodes !== null ? (
-                <p className="mt-1.5 text-[11px] text-slate-500">
+                <p className="mt-1.5 text-[11px] text-slate-400">
                   Valid range: Episodes 1–{maxEpisodes}
                 </p>
               ) : hasShowName && !showMetadata ? (
-                <p className="mt-1.5 text-[11px] text-slate-400">
+                <p className="mt-1.5 text-[11px] text-slate-500">
                   Episode count isn&apos;t in our catalog yet.
                 </p>
               ) : null}
             </div>
           </div>
 
-          <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500 ring-1 ring-slate-200/70">
-            The episode you enter is treated as <strong className="font-medium text-slate-700">already watched</strong> (inclusive). Content revealing events after it will be protected.
+          <p className="rounded-lg bg-white/[0.04] px-3 py-2.5 text-[11px] leading-relaxed text-slate-400">
+            The episode you enter is treated as{' '}
+            <strong className="font-medium text-slate-200">
+              already watched
+            </strong>{' '}
+            (inclusive). Content revealing events after it will be protected.
           </p>
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -317,14 +431,14 @@ function AddShowModal({ isOpen, onClose, onAdd, existingShows, isSaving }) {
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+              className="rounded-lg border border-white/[0.12] bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-slate-300 transition-colors hover:bg-white/[0.07] disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-700 to-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:from-indigo-800 hover:to-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-300/15 px-4 py-2.5 text-sm font-medium text-indigo-100 transition-colors hover:bg-indigo-300/20 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               <span>{isSaving ? 'Adding…' : 'Add Show'}</span>

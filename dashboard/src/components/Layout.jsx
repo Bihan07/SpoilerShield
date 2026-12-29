@@ -32,11 +32,11 @@ function Layout({
   }, [])
 
   return (
-    <div className="flex min-h-screen bg-[var(--color-surface)]">
+    <div className="flex min-h-screen bg-[var(--color-surface)] text-[var(--color-text-primary)]">
       {/* Mobile Drawer Backdrop */}
       {isMobileMenuOpen && (
         <div
-          className="fixed inset-0 z-30 bg-slate-900/35 backdrop-blur-[2px] transition-opacity lg:hidden"
+          className="fixed inset-0 z-30 bg-[#101218]/75 backdrop-blur-[3px] transition-opacity lg:hidden"
           onClick={() => setIsMobileMenuOpen(false)}
           aria-hidden="true"
         />
@@ -60,8 +60,8 @@ function Layout({
           backendStatus={protectionStatus?.backendStatus ?? 'mock'}
         />
 
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          <div key={activeSection} className="page-enter mx-auto w-full max-w-6xl">
+        <main className="flex-1 px-5 py-8 sm:px-8 lg:px-12 lg:py-10">
+          <div key={activeSection} className="page-enter mx-auto w-full max-w-7xl">
             {children}
           </div>
         </main>
