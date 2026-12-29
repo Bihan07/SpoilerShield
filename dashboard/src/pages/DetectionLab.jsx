@@ -179,7 +179,7 @@ function DetectionLab({ onShowsSync }) {
         wrap: 'border-white/[0.08] bg-white/[0.03]',
         icon: ScanSearch,
         iconClass: 'text-slate-300',
-        bar: 'bg-indigo-300',
+        bar: 'bg-[#FEFE2F]',
         title: 'Analysis complete',
       }
     : null
@@ -188,21 +188,18 @@ function DetectionLab({ onShowsSync }) {
   const sourceLabel = result ? formatSourceLabel(result.source) : null
 
   return (
-    <div className="space-y-8">
-      <section className="flex flex-col gap-5 border-b border-white/[0.08] pb-7 sm:flex-row sm:items-end sm:justify-between">
+    <div className="space-y-5">
+      <section className="flex flex-col gap-4 border-b border-[#292929] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
           <div className="flex flex-wrap items-center gap-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-indigo-200/80">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#FEFE2F]">
               Detection workspace
             </p>
-            <code className="rounded-md bg-white/[0.05] px-2 py-1 text-[10px] font-medium text-slate-400">
-              POST /analyze
-            </code>
           </div>
-          <h2 className="mt-2 font-serif text-2xl font-medium tracking-tight text-slate-100 sm:text-3xl">
+          <h2 className="mt-1 text-xl font-bold tracking-tight text-white sm:text-[22px]">
             Test a piece of text
           </h2>
-          <p className="mt-2 text-sm leading-6 text-slate-400">
+          <p className="mt-1 text-[10px] leading-relaxed text-[#b8b8b8]">
             Analyze a post or comment against the progress saved for a protected
             show.
           </p>
@@ -229,19 +226,19 @@ function DetectionLab({ onShowsSync }) {
         <form
           onSubmit={handleAnalyze}
           noValidate
-          className="rounded-xl border border-white/[0.08] bg-[#1d2028] p-5 sm:p-7 xl:col-span-7"
+          className="rounded-lg border border-[#292929] bg-[#111111] p-5 sm:p-7 xl:col-span-7"
         >
-          <div className="flex items-start justify-between gap-3 border-b border-white/[0.07] pb-5">
+          <div className="flex items-start justify-between gap-3 border-b border-[#292929] pb-5">
             <div>
-              <h3 className="text-sm font-medium text-slate-100">
+              <h3 className="text-sm font-semibold text-white">
                 Analysis Workspace
               </h3>
-              <p className="mt-1 text-xs leading-relaxed text-slate-400">
+              <p className="mt-1 text-xs leading-relaxed text-[#b8b8b8]">
                 Select a protected show, content type, and paste sample text.
               </p>
             </div>
             {selectedShow && (
-              <span className="hidden shrink-0 rounded-md bg-indigo-300/10 px-2.5 py-1.5 text-[11px] font-medium text-indigo-200 sm:inline-flex">
+              <span className="hidden shrink-0 rounded-md bg-[#FEFE2F] px-2.5 py-1.5 text-[11px] font-semibold text-black sm:inline-flex">
                 <span>S{selectedShow.season} E{selectedShow.episode}</span>
               </span>
             )}
@@ -252,15 +249,15 @@ function DetectionLab({ onShowsSync }) {
             <div>
               <label
                 htmlFor="lab-show-select"
-                className="mb-2 block text-xs font-medium text-slate-300"
+                className="mb-2 block text-xs font-medium text-[#d0d0d0]"
               >
                 Protected Show
               </label>
               {isLoadingShows ? (
-                <div className="h-11 w-full animate-pulse rounded-lg bg-white/[0.06]" />
+                <div className="h-11 w-full animate-pulse rounded-lg bg-[#1a1a1a]" />
               ) : protectedShows.length === 0 ? (
-                <div className="flex items-center gap-2.5 rounded-lg border border-white/[0.1] bg-white/[0.02] px-3.5 py-3 text-xs text-slate-400">
-                  <Tv className="h-4 w-4 shrink-0 text-slate-500" />
+                <div className="flex items-center gap-2.5 rounded-lg border border-[#292929] bg-[#080808] px-3.5 py-3 text-xs text-[#b8b8b8]">
+                  <Tv className="h-4 w-4 shrink-0 text-[#8a8a8a]" />
                   <span>
                     No protected shows available. Add a show in Protected Shows
                     first.
@@ -282,17 +279,17 @@ function DetectionLab({ onShowsSync }) {
                   }}
                   disabled={isAnalyzing}
                   aria-invalid={Boolean(validationErrors.show)}
-                  className={`w-full rounded-lg border bg-white/[0.03] px-3.5 py-3 text-sm font-medium text-slate-100 [color-scheme:dark] transition-colors focus:border-indigo-300/50 focus:bg-white/[0.05] focus:outline-none focus:ring-2 focus:ring-indigo-300/10 disabled:opacity-50 ${
+                  className={`w-full rounded-lg border bg-[#080808] px-3.5 py-3 text-sm font-medium text-white [color-scheme:dark] transition-colors focus:border-[#FEFE2F]/70 focus:outline-none focus:ring-2 focus:ring-[#FEFE2F]/15 disabled:opacity-50 ${
                     validationErrors.show
                       ? 'border-rose-300/40 focus:border-rose-300/60 focus:ring-rose-300/10'
-                      : 'border-white/[0.1]'
+                      : 'border-[#292929]'
                   }`}
                 >
                   {protectedShows.map((item) => (
                     <option
                       key={item.show}
                       value={item.show}
-                      className="bg-[#1d2028] text-slate-100"
+                      className="bg-[#111111] text-white"
                     >
                       {item.show} (S{item.season} E{item.episode})
                     </option>
@@ -311,7 +308,7 @@ function DetectionLab({ onShowsSync }) {
               <div>
                 <label
                   htmlFor="lab-content-type"
-                  className="mb-2 block text-xs font-medium text-slate-300"
+                  className="mb-2 block text-xs font-medium text-[#d0d0d0]"
                 >
                   Content Type
                 </label>
@@ -320,14 +317,14 @@ function DetectionLab({ onShowsSync }) {
                   value={contentType}
                   onChange={(event) => setContentType(event.target.value)}
                   disabled={isAnalyzing}
-                  className="w-full rounded-lg border border-white/[0.1] bg-white/[0.03] px-3.5 py-3 text-sm font-medium text-slate-100 [color-scheme:dark] transition-colors focus:border-indigo-300/50 focus:bg-white/[0.05] focus:outline-none focus:ring-2 focus:ring-indigo-300/10 disabled:opacity-50"
+                  className="w-full rounded-lg border border-[#292929] bg-[#080808] px-3.5 py-3 text-sm font-medium text-white [color-scheme:dark] transition-colors focus:border-[#FEFE2F]/70 focus:outline-none focus:ring-2 focus:ring-[#FEFE2F]/15 disabled:opacity-50"
                 >
-                  <option value="post" className="bg-[#1d2028] text-slate-100">
+                  <option value="post" className="bg-[#111111] text-white">
                     Post
                   </option>
                   <option
                     value="comment"
-                    className="bg-[#1d2028] text-slate-100"
+                    className="bg-[#111111] text-white"
                   >
                     Comment
                   </option>
@@ -337,10 +334,10 @@ function DetectionLab({ onShowsSync }) {
               <div>
                 <label
                   htmlFor="lab-subreddit"
-                  className="mb-2 block text-xs font-medium text-slate-300"
+                  className="mb-2 block text-xs font-medium text-[#d0d0d0]"
                 >
                   Subreddit{' '}
-                  <span className="font-normal text-slate-500">(optional)</span>
+                  <span className="font-normal text-[#8a8a8a]">(optional)</span>
                 </label>
                 <input
                   id="lab-subreddit"
@@ -349,7 +346,7 @@ function DetectionLab({ onShowsSync }) {
                   onChange={(event) => setSubreddit(event.target.value)}
                   disabled={isAnalyzing}
                   placeholder="e.g. r/StrangerThings"
-                  className="w-full rounded-lg border border-white/[0.1] bg-white/[0.03] px-3.5 py-3 text-sm text-slate-100 placeholder:text-slate-500 transition-colors focus:border-indigo-300/50 focus:bg-white/[0.05] focus:outline-none focus:ring-2 focus:ring-indigo-300/10 disabled:opacity-50"
+                  className="w-full rounded-lg border border-[#292929] bg-[#080808] px-3.5 py-3 text-sm text-white placeholder:text-[#777777] transition-colors focus:border-[#FEFE2F]/70 focus:outline-none focus:ring-2 focus:ring-[#FEFE2F]/15 disabled:opacity-50"
                 />
               </div>
             </div>
@@ -359,11 +356,11 @@ function DetectionLab({ onShowsSync }) {
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="lab-sample-text"
-                  className="text-xs font-medium text-slate-300"
+                  className="text-xs font-medium text-[#d0d0d0]"
                 >
                   Sample Reddit Text
                 </label>
-                <div className="tabular-nums flex items-center gap-2.5 text-[11px] text-slate-500">
+                <div className="tabular-nums flex items-center gap-2.5 text-[11px] text-[#8a8a8a]">
                   <span>{wordCount} words</span>
                   <span aria-hidden="true">·</span>
                   <span>{sampleText.length} chars</span>
@@ -386,10 +383,10 @@ function DetectionLab({ onShowsSync }) {
                 disabled={isAnalyzing}
                 placeholder="Paste a sample Reddit post or comment here to test classification..."
                 aria-invalid={Boolean(validationErrors.text)}
-                className={`w-full resize-y rounded-lg border bg-white/[0.03] px-4 py-4 text-sm leading-6 text-slate-100 placeholder:text-slate-500 transition-colors focus:bg-white/[0.05] focus:outline-none focus:ring-2 disabled:opacity-50 ${
+                className={`w-full resize-y rounded-lg border bg-[#080808] px-4 py-4 text-sm leading-6 text-white placeholder:text-[#777777] transition-colors focus:outline-none focus:ring-2 disabled:opacity-50 ${
                   validationErrors.text
                     ? 'border-rose-300/40 focus:border-rose-300/60 focus:ring-rose-300/10'
-                    : 'border-white/[0.1] focus:border-indigo-300/50 focus:ring-indigo-300/10'
+                    : 'border-[#292929] focus:border-[#FEFE2F]/70 focus:ring-[#FEFE2F]/15'
                 }`}
               />
               {validationErrors.text && (
@@ -400,13 +397,13 @@ function DetectionLab({ onShowsSync }) {
             </div>
 
             {/* Action Bar */}
-            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-white/[0.07] pt-5">
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#292929] pt-5">
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={handleClear}
                   disabled={!canClear || isAnalyzing}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.03] px-4 py-2.5 text-xs font-medium text-slate-300 transition-colors hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#333333] bg-[#181818] px-4 py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#222222] focus-visible:outline-2 focus-visible:outline-[#FEFE2F] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>Clear</span>
@@ -416,7 +413,7 @@ function DetectionLab({ onShowsSync }) {
                   disabled={
                     isAnalyzing || isLoadingShows || protectedShows.length === 0
                   }
-                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-300/15 px-5 py-2.5 text-xs font-medium text-indigo-100 transition-colors hover:bg-indigo-300/20 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#FEFE2F] px-5 py-2.5 text-xs font-semibold text-black transition-colors hover:bg-[#f1f129] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FEFE2F] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isAnalyzing ? (
                     <>
@@ -435,27 +432,27 @@ function DetectionLab({ onShowsSync }) {
           </div>
         </form>
 
-        <section className="flex flex-col rounded-xl border border-white/[0.08] bg-[#1d2028] p-5 sm:p-7 xl:col-span-5">
-          <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] pb-5">
+        <section className="flex flex-col rounded-lg border border-[#292929] bg-[#111111] p-5 sm:p-7 xl:col-span-5">
+          <div className="flex items-center justify-between gap-2 border-b border-[#292929] pb-5">
             <div>
-              <h3 className="text-sm font-medium text-slate-100">
+              <h3 className="text-sm font-semibold text-white">
                 Inspection Output
               </h3>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-[#b8b8b8]">
                 Classification details returned by the API layer.
               </p>
             </div>
-            <ScanSearch className="h-4 w-4 text-slate-400" aria-hidden="true" />
+            <ScanSearch className="h-4 w-4 text-[#FEFE2F]" aria-hidden="true" />
           </div>
 
           <div className="mt-5 flex-1">
             {isAnalyzing ? (
-              <div className="flex h-full min-h-64 flex-col items-center justify-center rounded-lg border border-indigo-300/15 bg-indigo-300/[0.04] p-6 text-center">
-                <Loader2 className="h-5 w-5 animate-spin text-indigo-200" />
-                <p className="mt-4 text-sm font-medium text-slate-100">
+              <div className="flex h-full min-h-64 flex-col items-center justify-center rounded-lg border border-[#292929] bg-[#080808] p-6 text-center">
+                <Loader2 className="h-5 w-5 animate-spin text-[#FEFE2F]" />
+                <p className="mt-4 text-sm font-medium text-white">
                   Scanning sample text…
                 </p>
-                <p className="mt-1 max-w-xs text-xs text-slate-400">
+                <p className="mt-1 max-w-xs text-xs text-[#b8b8b8]">
                   Waiting for a response from the analysis service.
                 </p>
               </div>
@@ -470,14 +467,14 @@ function DetectionLab({ onShowsSync }) {
                 </p>
               </div>
             ) : !result ? (
-              <div className="flex h-full min-h-64 flex-col items-center justify-center rounded-lg border border-dashed border-white/[0.1] bg-white/[0.02] p-6 text-center">
-                <FlaskConical className="h-5 w-5 text-slate-500" />
-                <p className="mt-4 text-sm font-medium text-slate-200">
+              <div className="flex h-full min-h-64 flex-col items-center justify-center rounded-lg border border-dashed border-[#333333] bg-[#080808] p-6 text-center">
+                <FlaskConical className="h-5 w-5 text-[#FEFE2F]" />
+                <p className="mt-4 text-sm font-medium text-white">
                   Ready to inspect
                 </p>
-                <p className="mt-2 max-w-xs text-xs leading-relaxed text-slate-500">
+                <p className="mt-2 max-w-xs text-xs leading-relaxed text-[#8a8a8a]">
                   Choose a show, paste sample text, and click{' '}
-                  <strong className="font-medium text-slate-300">
+                  <strong className="font-medium text-[#d0d0d0]">
                     Analyze Text
                   </strong>{' '}
                   to view the returned result card.
@@ -495,17 +492,17 @@ function DetectionLab({ onShowsSync }) {
                   </div>
                 )}
 
-                <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.02]">
+                <div className="overflow-hidden rounded-lg border border-[#292929] bg-[#080808]">
                   {/* Distinct Classification Header */}
                   <div
-                    className={`flex items-center justify-between gap-3 border-b px-4 py-3.5 ${resultHeader.wrap}`}
+                    className={`flex items-center justify-between gap-3 border-b border-[#292929] px-4 py-3.5 ${resultHeader.wrap}`}
                   >
                     <div className="flex items-center gap-2">
                       <ResultHeaderIcon
                         className={`h-4 w-4 shrink-0 ${resultHeader.iconClass}`}
                         strokeWidth={2.2}
                       />
-                      <span className="text-xs font-medium text-slate-100">
+                      <span className="text-xs font-medium text-white">
                         {resultHeader.title}
                       </span>
                     </div>
@@ -517,28 +514,28 @@ function DetectionLab({ onShowsSync }) {
                   </div>
 
                   {/* Structured Details */}
-                  <div className="divide-y divide-white/[0.07] p-4 text-xs">
+                  <div className="divide-y divide-[#292929] p-4 text-xs">
                     {(result.show || result.analyzedShow) && (
                       <div className="pb-3.5">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8a8a8a]">
                           Protected Show Context
                         </p>
                         <div className="mt-1 flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-medium text-slate-100">
+                          <span className="text-sm font-medium text-white">
                             {result.show || result.analyzedShow}
                           </span>
                           {result.analyzedProgress && (
-                            <span className="rounded-md bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-slate-300">
+                            <span className="rounded-md border border-[#333333] bg-[#181818] px-2 py-1 text-[11px] font-medium text-[#d0d0d0]">
                               {result.analyzedProgress}
                             </span>
                           )}
                           {result.analyzedContentType && (
-                            <span className="rounded-md bg-indigo-300/10 px-2 py-1 text-[11px] font-medium capitalize text-indigo-200">
+                            <span className="rounded-md border border-[#333333] bg-[#181818] px-2 py-1 text-[11px] font-medium capitalize text-[#b8b8b8]">
                               {result.analyzedContentType}
                             </span>
                           )}
                           {result.analyzedSubreddit && (
-                            <span className="rounded-md bg-white/[0.06] px-2 py-1 text-[11px] font-medium text-slate-300">
+                            <span className="rounded-md border border-[#333333] bg-[#181818] px-2 py-1 text-[11px] font-medium text-[#d0d0d0]">
                               {result.analyzedSubreddit}
                             </span>
                           )}
@@ -549,14 +546,14 @@ function DetectionLab({ onShowsSync }) {
                     {confidencePct !== null && (
                       <div className="py-3.5">
                         <div className="flex items-center justify-between">
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8a8a8a]">
                             Confidence
                           </p>
-                          <span className="tabular-nums text-sm font-medium text-slate-100">
+                          <span className="tabular-nums text-sm font-medium text-white">
                             {confidencePct}%
                           </span>
                         </div>
-                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.1]">
                           <div
                             className={`h-full rounded-full transition-all duration-300 ${resultHeader.bar}`}
                             style={{ width: `${confidencePct}%` }}
@@ -568,10 +565,10 @@ function DetectionLab({ onShowsSync }) {
                     {sourceLabel && (
                       <div className="py-3.5">
                         <div className="flex items-center justify-between">
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8a8a8a]">
                             Source
                           </p>
-                          <span className="inline-flex items-center rounded-md bg-indigo-300/10 px-2.5 py-1 text-[11px] font-medium text-indigo-200">
+                          <span className="inline-flex items-center rounded-md border border-[#333333] bg-[#181818] px-2.5 py-1 text-[11px] font-medium text-[#d0d0d0]">
                             {sourceLabel}
                           </span>
                         </div>
@@ -580,10 +577,10 @@ function DetectionLab({ onShowsSync }) {
 
                     {result.reason && (
                       <div className="pt-3.5">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8a8a8a]">
                           Reason
                         </p>
-                        <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                        <p className="mt-2 text-xs leading-relaxed text-[#d0d0d0]">
                           {result.reason}
                         </p>
                       </div>

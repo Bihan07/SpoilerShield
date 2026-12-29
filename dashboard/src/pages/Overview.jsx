@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Activity,
   ArrowRight,
+  Clapperboard,
   Clock,
   Eye,
   EyeOff,
@@ -9,18 +9,15 @@ import {
   RefreshCw,
   ScanSearch,
   ShieldAlert,
+  ShieldCheck,
   ShieldOff,
+  Ticket,
   Tv,
 } from 'lucide-react'
 import StatCard from '../components/StatCard'
 import ClassificationBadge from '../components/ClassificationBadge'
 import ActivityChart from '../components/ActivityChart'
-import {
-  getActivity,
-  getDashboardMeta,
-  getSettings,
-  isMockMode,
-} from '../services/api'
+import { getActivity, getSettings, isMockMode } from '../services/api'
 import { getLocalPreferences } from '../services/preferences'
 
 function formatTimestamp(isoString) {
@@ -48,8 +45,6 @@ function Overview({ onNavigate, onShowsSync }) {
   const [preferences] = useState(() => getLocalPreferences())
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
-
-  const { stats } = getDashboardMeta()
 
   const loadOverviewData = useCallback(
     async (isCancelled = () => false) => {
@@ -100,67 +95,82 @@ function Overview({ onNavigate, onShowsSync }) {
   const protectedShowCount = protectedShows.length
   const isProtectionActive = preferences.protectionEnabled
   const recentActivity = activity.slice(0, 5)
-
-  const liveSpoilersDetected = activity.filter(
+  const spoilersDetectedValue = activity.filter(
     (item) =>
       item.classification === 'Potential Spoiler' ||
       item.classification === 'Major Spoiler',
   ).length
 
-  const spoilersDetectedValue = isMockMode
-    ? stats.spoilersDetected
-    : liveSpoilersDetected
-  const contentAnalyzedValue = isMockMode ? stats.scansToday : activityTotal
-
   return (
-    <div className="space-y-9">
-      {/* Welcome */}
-      <section className="relative border-b border-white/[0.08] pb-8 sm:pb-10">
-        <div className="flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-indigo-200/80">
-              SpoilerShield
-            </div>
-            <h2 className="mt-3 font-serif text-3xl font-medium tracking-tight text-slate-100 sm:text-4xl">
-              Enjoy the story. Not the spoilers.
+    <div className="overview-page space-y-3">
+      <section className="overflow-hidden rounded-lg border border-[#393916] bg-[#111108]">
+        <div
+          className="h-2"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(90deg, #FEFE2F 0 14px, #151515 14px 28px)',
+          }}
+          aria-hidden="true"
+        />
+        <div className="grid gap-4 px-4 py-4 sm:grid-cols-[48px_minmax(0,1fr)_auto] sm:items-center sm:gap-4 sm:px-5 sm:py-4">
+          <Clapperboard
+            className="h-11 w-11 text-[#FEFE2F] sm:h-12 sm:w-12"
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+
+          <div className="min-w-0">
+            <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#FEFE2F]">
+              NOW SHOWING • NO SPOILER LEAKS TONIGHT
+            </p>
+            <h2 className="mt-1 text-xl font-bold leading-tight tracking-tight text-white sm:text-[21px]">
+              Enjoy the story.{' '}
+              <span className="text-[#FEFE2F]">Not the spoilers.</span>
             </h2>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">
+            <p className="mt-1 max-w-xl text-[10px] leading-relaxed text-[#b8b8b8] sm:text-[11px]">
               {isMockMode
-                ? 'Viewing sample dashboard data. Connect the FastAPI backend to load live watchlist and activity records.'
-                : 'Monitor your protected watchlist, review analyzed activity, and test posts against the FastAPI backend.'}
+                ? 'Monitor your protected watchlist, review sample activity, and test posts.'
+                : 'Monitor your protected watchlist, review analyzed activity, and test posts.'}
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-2 sm:justify-end">
             {onNavigate && (
               <>
                 <button
                   type="button"
                   onClick={() => onNavigate('shows')}
-                  className="inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.03] px-4 py-2.5 text-xs font-medium text-slate-200 transition-colors hover:border-white/[0.2] hover:bg-white/[0.07] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#4a4a3c] bg-[#111111] px-3 py-2 text-[10px] font-semibold text-white transition-colors hover:border-[#FEFE2F]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FEFE2F]"
                 >
-                  <Tv className="h-3.5 w-3.5 text-indigo-200" />
+                  <Tv className="h-3.5 w-3.5 text-[#FEFE2F]" aria-hidden="true" />
                   <span>Manage Shows</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate('lab')}
-                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-300/15 px-4 py-2.5 text-xs font-medium text-indigo-100 transition-colors hover:bg-indigo-300/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#FEFE2F] px-3 py-2 text-[10px] font-bold text-black transition-colors hover:bg-[#f1f12b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FEFE2F]"
                 >
-                  <FlaskConical className="h-3.5 w-3.5" />
+                  <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Detection Lab</span>
                 </button>
               </>
             )}
           </div>
         </div>
+        <div
+          className="h-2"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(90deg, #FEFE2F 0 14px, #151515 14px 28px)',
+          }}
+          aria-hidden="true"
+        />
       </section>
 
-      {/* Error Banner with Retry */}
       {error && (
         <div
           role="alert"
-          className="flex flex-col gap-3 rounded-lg border border-rose-300/20 bg-rose-400/[0.07] px-4 py-3 text-sm text-rose-200 sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-md border border-rose-300/20 bg-rose-400/[0.07] px-4 py-3 text-sm text-rose-200 sm:flex-row sm:items-center sm:justify-between"
         >
           <span>{error}</span>
           <button
@@ -168,113 +178,98 @@ function Overview({ onNavigate, onShowsSync }) {
             onClick={() => loadOverviewData()}
             className="inline-flex w-fit items-center gap-1.5 rounded-md border border-rose-300/20 bg-rose-400/[0.08] px-3 py-1.5 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-400/[0.14]"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Retry</span>
           </button>
         </div>
       )}
 
-      {/* Key Metrics Grid */}
       <section
-        aria-label="Overview statistics"
-        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+        aria-label="Statistics and activity"
+        className="grid gap-3 md:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]"
       >
-        <StatCard
-          label="Protected Shows"
-          value={isLoading ? '—' : protectedShowCount}
-          description="Active TV shows in your watchlist"
-          icon={Tv}
-          iconTone="indigo"
-        />
-        <StatCard
-          label="Spoilers Detected"
-          value={isLoading ? '—' : spoilersDetectedValue}
-          description={
-            isMockMode
-              ? 'Sample historical total · not live'
-              : 'Potential & major spoilers in activity'
-          }
-          icon={ShieldAlert}
-          iconTone="rose"
-        />
-        <StatCard
-          label="Content Analyzed"
-          value={isLoading ? '—' : contentAnalyzedValue}
-          description={
-            isMockMode
-              ? 'Sample analyzed count · not live'
-              : 'Total records reported by /activity'
-          }
-          icon={ScanSearch}
-          iconTone="violet"
-        />
-        <StatCard
-          label="Protection Status"
-          value={isLoading ? '—' : isProtectionActive ? 'Active' : 'Paused'}
-          description="Stored in local browser preferences"
-          icon={isProtectionActive ? Activity : ShieldOff}
-          iconTone={isProtectionActive ? 'emerald' : 'slate'}
-        />
+        <div
+          aria-label="Overview statistics"
+          className="grid grid-cols-2 grid-rows-2 gap-3"
+        >
+          <StatCard
+            label="Protected Shows"
+            value={isLoading ? '—' : protectedShowCount}
+            description="Active TV shows in your watchlist"
+            icon={Tv}
+          />
+          <StatCard
+            label="Spoilers Detected"
+            value={isLoading ? '—' : spoilersDetectedValue}
+            description="Potential and major spoilers in activity"
+            icon={Ticket}
+          />
+          <StatCard
+            label="Content Analyzed"
+            value={isLoading ? '—' : activityTotal}
+            description="Total records reported by /activity"
+            icon={ScanSearch}
+          />
+          <StatCard
+            label="Protection Status"
+            value={
+              isLoading ? '—' : isProtectionActive ? 'ACTIVE' : 'PAUSED'
+            }
+            description="Stored in local browser preferences"
+            icon={isProtectionActive ? ShieldCheck : ShieldOff}
+          />
+        </div>
+
+        <ActivityChart activity={activity} />
       </section>
 
-      {/* Activity Chart */}
-      <ActivityChart activity={activity} isMockMode={isMockMode} />
-
-      {/* Recent Activity Timeline */}
-      <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#1d2028]">
-        <div className="flex flex-col gap-3 border-b border-white/[0.07] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <section className="flex min-h-[220px] flex-col overflow-hidden rounded-lg border border-[#292929] bg-[#111111]">
+        <div className="flex items-center justify-between gap-3 border-b border-[#292929] px-4 py-3 sm:px-5">
           <div>
-            <h3 className="text-sm font-semibold text-slate-100">
+            <h3 className="text-sm font-bold text-white">
               Recent Protection Activity
             </h3>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-0.5 text-[10px] text-[#a7a7a7]">
               {isMockMode
-                ? 'Safely truncated sample previews — backend not connected.'
-                : 'Latest analyzed records returned by GET /activity.'}
+                ? 'Sample records returned by GET /activity.'
+                : 'Latest analyzed records.'}
             </p>
           </div>
-
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex w-fit items-center rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-slate-400">
-              {isLoading ? 'Loading…' : `${recentActivity.length} recent`}
-            </span>
-            {onNavigate && (
-              <button
-                type="button"
-                onClick={() => onNavigate('activity')}
-                className="inline-flex items-center gap-1 text-xs font-medium text-indigo-200 transition-colors hover:text-indigo-100"
-              >
-                <span>View all</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('activity')}
+              className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#FEFE2F] underline-offset-2 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FEFE2F]"
+            >
+              <span>View all</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         {isLoading ? (
-          <div className="space-y-3 p-5 sm:p-6">
+          <div className="flex flex-1 flex-col justify-center gap-3 p-5">
             {[1, 2, 3].map((row) => (
               <div
                 key={row}
-                className="flex flex-col gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="space-y-2">
-                  <div className="h-3.5 w-64 max-w-full animate-pulse rounded bg-white/[0.09]" />
-                  <div className="h-2.5 w-40 animate-pulse rounded bg-white/[0.06]" />
-                </div>
-                <div className="h-6 w-28 animate-pulse rounded-md bg-white/[0.07]" />
-              </div>
+                className="h-10 animate-pulse rounded-md bg-white/[0.04]"
+              />
             ))}
           </div>
         ) : recentActivity.length === 0 ? (
-          <div className="px-6 py-14 text-center">
-            <p className="text-sm font-medium text-slate-200">No recent activity yet</p>
-            <p className="mt-1.5 text-xs text-slate-500">
+          <div className="flex flex-1 flex-col items-center justify-center px-6 py-8 text-center">
+            <Ticket
+              className="mb-3 h-7 w-7 text-[#FEFE2F]"
+              strokeWidth={1.8}
+              aria-hidden="true"
+            />
+            <p className="text-xs font-bold text-white">No recent activity yet</p>
+            <p className="mt-1 text-[10px] text-[#a7a7a7]">
               Analyzed content will appear here once requests hit /analyze.
             </p>
           </div>
         ) : (
-          <ul className="divide-y divide-white/[0.06]">
+          <ul className="divide-y divide-[#242424]">
             {recentActivity.map((item) => {
               const hasVisibility =
                 item.visibility === 'hidden' || item.visibility === 'revealed'
@@ -286,34 +281,28 @@ function Overview({ onNavigate, onShowsSync }) {
               return (
                 <li
                   key={item.id}
-                  className="px-5 py-5 transition-colors duration-150 hover:bg-white/[0.025] sm:px-6"
+                  className="px-4 py-3 transition-colors duration-150 hover:bg-white/[0.025] sm:px-5"
                 >
-                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 items-start gap-3">
                       <span
                         className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ring-4 ${dotClass}`}
                         aria-hidden="true"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium leading-relaxed text-slate-200 sm:whitespace-normal">
+                        <p className="truncate text-xs font-medium leading-relaxed text-[#ededed] sm:whitespace-normal">
                           {item.preview || item.reason || 'Analyzed content'}
                         </p>
-                        <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
-                          <span className="font-medium text-slate-300">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-[#999999]">
+                          <span className="font-medium text-[#d0d0d0]">
                             {item.show}
                           </span>
-                          {item.subreddit && (
-                            <span className="text-[11px] font-medium text-slate-400">
-                              {item.subreddit}
-                            </span>
-                          )}
+                          {item.subreddit && <span>{item.subreddit}</span>}
                           {item.contentType && (
-                            <span className="capitalize text-slate-500">
-                              {item.contentType}
-                            </span>
+                            <span className="capitalize">{item.contentType}</span>
                           )}
                           {item.timestamp && (
-                            <span className="inline-flex items-center gap-1 text-slate-400">
+                            <span className="inline-flex items-center gap-1">
                               <Clock className="h-3 w-3" aria-hidden="true" />
                               <span>{formatTimestamp(item.timestamp)}</span>
                             </span>
@@ -322,14 +311,14 @@ function Overview({ onNavigate, onShowsSync }) {
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap items-center gap-2 pl-6 lg:pl-0">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 pl-5 sm:pl-0">
                       <ClassificationBadge
                         classification={item.classification}
                         variant="dark"
                       />
                       {hasVisibility ? (
                         <span
-                          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium ring-1 ${
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium ring-1 ${
                             isHidden
                               ? 'bg-white/[0.07] text-slate-300 ring-white/[0.1]'
                               : 'bg-transparent text-slate-500 ring-white/[0.08]'
@@ -343,7 +332,7 @@ function Overview({ onNavigate, onShowsSync }) {
                           <span>{isHidden ? 'Hidden' : 'Revealed'}</span>
                         </span>
                       ) : item.source ? (
-                        <span className="inline-flex items-center rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium capitalize text-slate-400">
+                        <span className="inline-flex items-center rounded-md bg-white/[0.06] px-2 py-1 text-[10px] font-medium capitalize text-slate-400">
                           {item.source}
                         </span>
                       ) : null}

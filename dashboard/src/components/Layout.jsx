@@ -32,7 +32,7 @@ function Layout({
   }, [])
 
   return (
-    <div className="flex min-h-screen bg-[var(--color-surface)] text-[var(--color-text-primary)]">
+    <div className="flex min-h-screen bg-black text-white">
       {/* Mobile Drawer Backdrop */}
       {isMobileMenuOpen && (
         <div
@@ -60,7 +60,7 @@ function Layout({
           backendStatus={protectionStatus?.backendStatus ?? 'mock'}
         />
 
-        <main className="flex-1 px-5 py-8 sm:px-8 lg:px-12 lg:py-10">
+        <main className="flex-1 px-4 py-3">
           <div key={activeSection} className="page-enter mx-auto w-full max-w-7xl">
             {children}
           </div>

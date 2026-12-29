@@ -14,7 +14,7 @@ import { getActivity, isMockMode } from '../services/api'
 const FILTER_OPTIONS = ['All', 'Safe', 'Potential Spoiler', 'Major Spoiler']
 
 const FILTER_ACTIVE_STYLES = {
-  All: 'bg-indigo-300/15 text-indigo-100',
+  All: 'bg-[#FEFE2F] text-black',
   Safe: 'bg-emerald-400/10 text-emerald-300',
   'Potential Spoiler': 'bg-amber-400/10 text-amber-300',
   'Major Spoiler': 'bg-rose-400/10 text-rose-300',
@@ -134,7 +134,7 @@ function ActivityHistory() {
   }
 
   const summaryItems = [
-    { label: 'Total Records', value: totalRecords, tone: 'text-slate-100' },
+    { label: 'Total Records', value: totalRecords, tone: 'text-white' },
     {
       label: 'Major Spoilers',
       value: filterCounts['Major Spoiler'],
@@ -146,21 +146,18 @@ function ActivityHistory() {
       tone: 'text-amber-300',
     },
     hasAnyVisibility
-      ? { label: 'Kept Hidden', value: hiddenCount, tone: 'text-indigo-200' }
+      ? { label: 'Kept Hidden', value: hiddenCount, tone: 'text-[#FEFE2F]' }
       : { label: 'Safe', value: filterCounts.Safe, tone: 'text-emerald-300' },
   ]
 
   return (
-    <div className="space-y-8">
-      <section className="flex flex-col gap-5 border-b border-white/[0.08] pb-7 sm:flex-row sm:items-end sm:justify-between">
+    <div className="space-y-5">
+      <section className="flex flex-col gap-4 border-b border-[#292929] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-indigo-200/80">
-            Detection log
-          </p>
-          <h2 className="mt-2 font-serif text-2xl font-medium tracking-tight text-slate-100 sm:text-3xl">
-            Activity history
+          <h2 className="text-xl font-bold tracking-tight text-[#FEFE2F] sm:text-[22px]">
+            DETECTION LOG
           </h2>
-          <p className="mt-2 text-sm leading-6 text-slate-400">
+          <p className="mt-1 text-[10px] leading-relaxed text-[#b8b8b8]">
             Review analyzed content, its classification, and the reason it was
             flagged.
           </p>
@@ -176,14 +173,14 @@ function ActivityHistory() {
 
       <section
         aria-label="Activity summary"
-        className="grid grid-cols-2 gap-y-5 border-b border-white/[0.08] pb-7 sm:grid-cols-4"
+        className="grid grid-cols-2 gap-4 rounded-lg border border-[#292929] bg-[#111111] p-4 sm:grid-cols-4"
       >
         {summaryItems.map((metric) => (
           <div
             key={metric.label}
-            className="border-l border-white/[0.08] pl-4 first:border-l-0 first:pl-0"
+            className="min-w-0"
           >
-            <p className="text-[11px] font-medium text-slate-500">
+            <p className="text-[11px] font-medium text-[#8a8a8a]">
               {metric.label}
             </p>
             <p
@@ -195,7 +192,7 @@ function ActivityHistory() {
         ))}
       </section>
 
-      <section className="rounded-xl border border-white/[0.08] bg-[#1d2028] p-4 sm:p-5">
+      <section className="rounded-lg border border-[#292929] bg-[#111111] p-4 sm:p-5">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div
             role="group"
@@ -211,10 +208,10 @@ function ActivityHistory() {
                   aria-pressed={isSelected}
                   disabled={isLoading}
                   onClick={() => setActiveFilter(filter)}
-                  className={`inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 disabled:cursor-not-allowed disabled:opacity-50 ${
+                  className={`inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FEFE2F] disabled:cursor-not-allowed disabled:opacity-50 ${
                     isSelected
                       ? FILTER_ACTIVE_STYLES[filter]
-                      : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-200'
+                      : 'text-[#b8b8b8] hover:bg-white/[0.05] hover:text-white'
                   }`}
                 >
                   <span>{filter}</span>
@@ -222,7 +219,7 @@ function ActivityHistory() {
                     className={`tabular-nums text-[10px] ${
                       isSelected
                         ? 'text-current opacity-75'
-                        : 'text-slate-500'
+                        : 'text-[#8a8a8a]'
                     }`}
                   >
                     {isLoading ? '–' : filterCounts[filter]}
@@ -234,7 +231,7 @@ function ActivityHistory() {
 
           <div className="relative w-full xl:max-w-sm">
             <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500"
+              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8a8a8a]"
               aria-hidden="true"
             />
             <input
@@ -244,14 +241,14 @@ function ActivityHistory() {
               placeholder="Search show or subreddit..."
               aria-label="Search activity by show name or subreddit"
               disabled={isLoading}
-              className="w-full rounded-lg border border-white/[0.1] bg-white/[0.03] py-3 pr-9 pl-10 text-sm text-slate-100 placeholder:text-slate-500 transition-colors focus:border-indigo-300/50 focus:bg-white/[0.05] focus:outline-none focus:ring-2 focus:ring-indigo-300/10 disabled:opacity-50"
+              className="w-full rounded-lg border border-[#292929] bg-[#080808] py-3 pr-9 pl-10 text-sm text-white placeholder:text-[#777777] transition-colors focus:border-[#FEFE2F]/70 focus:outline-none focus:ring-2 focus:ring-[#FEFE2F]/15 disabled:opacity-50"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-slate-500 transition-colors hover:bg-white/[0.08] hover:text-slate-200"
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-[#8a8a8a] transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-2 focus-visible:outline-[#FEFE2F]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -270,7 +267,7 @@ function ActivityHistory() {
           <button
             type="button"
             onClick={() => loadActivityData()}
-            className="inline-flex w-fit items-center gap-1.5 rounded-md border border-rose-300/20 bg-rose-400/[0.08] px-3 py-1.5 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-400/[0.14]"
+            className="inline-flex w-fit items-center gap-1.5 rounded-md border border-rose-300/20 bg-rose-400/[0.08] px-3 py-1.5 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-400/[0.14] focus-visible:outline-2 focus-visible:outline-[#FEFE2F]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Retry</span>
@@ -278,13 +275,13 @@ function ActivityHistory() {
         </div>
       )}
 
-      <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#1d2028]">
-        <div className="flex flex-col gap-2 border-b border-white/[0.07] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <h3 className="text-sm font-medium text-slate-100">
+      <section className="overflow-hidden rounded-lg border border-[#292929] bg-[#111111]">
+        <div className="flex flex-col gap-2 border-b border-[#292929] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <h3 className="text-sm font-semibold text-white">
             Activity Records
           </h3>
           <div className="flex items-center gap-3">
-            <span className="tabular-nums text-xs text-slate-400">
+            <span className="tabular-nums text-xs text-[#b8b8b8]">
               {isLoading
                 ? 'Loading…'
                 : `Showing ${filteredActivity.length} of ${totalRecords}`}
@@ -293,7 +290,7 @@ function ActivityHistory() {
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="text-xs font-medium text-indigo-200 transition-colors hover:text-indigo-100"
+                className="text-xs font-medium text-[#FEFE2F] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-[#FEFE2F]"
               >
                 Reset
               </button>
@@ -306,7 +303,7 @@ function ActivityHistory() {
             {[1, 2, 3, 4].map((row) => (
               <div
                 key={row}
-                className="flex flex-col gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] p-4 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-2 rounded-lg border border-[#292929] bg-[#080808] p-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="space-y-2">
                   <div className="h-3.5 w-72 max-w-full animate-pulse rounded bg-white/[0.09]" />
@@ -318,19 +315,19 @@ function ActivityHistory() {
           </div>
         ) : activity.length === 0 ? (
           <div className="px-6 py-16 text-center">
-            <h4 className="text-sm font-medium text-slate-100">
+            <h4 className="text-sm font-semibold text-white">
               No activity recorded yet
             </h4>
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-[#8a8a8a]">
               Analyzed posts and comments will appear here once detection runs.
             </p>
           </div>
         ) : filteredActivity.length === 0 ? (
           <div className="px-6 py-14 text-center">
-            <h4 className="text-sm font-medium text-slate-100">
+            <h4 className="text-sm font-semibold text-white">
               No matching activity found
             </h4>
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-[#8a8a8a]">
               Try changing the classification filter or searching a different show or
               subreddit.
             </p>
@@ -338,14 +335,14 @@ function ActivityHistory() {
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="mt-5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-4 py-2.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/[0.08]"
+                className="mt-5 rounded-lg border border-[#333333] bg-[#181818] px-4 py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#222222] focus-visible:outline-2 focus-visible:outline-[#FEFE2F]"
               >
                 Reset Filters
               </button>
             )}
           </div>
         ) : (
-          <ul className="divide-y divide-white/[0.06]">
+          <ul className="divide-y divide-[#292929]">
             {filteredActivity.map((item) => {
               const hasVisibility =
                 item.visibility === 'hidden' || item.visibility === 'revealed'
@@ -365,37 +362,37 @@ function ActivityHistory() {
                   />
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                     <div className="min-w-0 flex-1 pl-1">
-                      <p className="text-sm font-medium leading-relaxed text-slate-200">
+                      <p className="text-sm font-medium leading-relaxed text-[#e4e4e4]">
                         {item.preview || 'No text preview available.'}
                       </p>
 
                       {item.reason && (
-                        <p className="mt-2 text-xs leading-relaxed text-slate-400">
+                        <p className="mt-2 text-xs leading-relaxed text-[#b8b8b8]">
                           {item.reason}
                         </p>
                       )}
 
-                      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-500">
-                        <span className="font-medium text-slate-300">
+                      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-[#8a8a8a]">
+                        <span className="font-medium text-white">
                           {item.show}
                         </span>
                         {item.subreddit && (
-                          <span className="text-[11px] font-medium text-slate-400">
+                          <span className="text-[11px] font-medium text-[#b8b8b8]">
                             {item.subreddit}
                           </span>
                         )}
                         {item.contentType && (
-                          <span className="rounded-md bg-indigo-300/10 px-2 py-1 text-[11px] font-medium capitalize text-indigo-200">
+                          <span className="rounded-md border border-[#333333] bg-[#181818] px-2 py-1 text-[11px] font-medium capitalize text-[#b8b8b8]">
                             {item.contentType}
                           </span>
                         )}
                         {item.source && (
-                          <span className="rounded-md bg-white/[0.05] px-2 py-1 text-[11px] font-medium capitalize text-slate-400">
+                          <span className="rounded-md border border-[#333333] bg-[#181818] px-2 py-1 text-[11px] font-medium capitalize text-[#b8b8b8]">
                             {item.source}
                           </span>
                         )}
                         {item.timestamp && (
-                          <span className="inline-flex items-center gap-1 text-slate-400">
+                          <span className="inline-flex items-center gap-1 text-[#b8b8b8]">
                             <Clock className="h-3 w-3" aria-hidden="true" />
                             <span>{formatTimestamp(item.timestamp)}</span>
                           </span>
@@ -410,7 +407,7 @@ function ActivityHistory() {
                       />
 
                       {confidencePct && (
-                        <span className="tabular-nums inline-flex items-center rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-slate-300">
+                        <span className="tabular-nums inline-flex items-center rounded-md border border-[#333333] bg-[#181818] px-2.5 py-1 text-[11px] font-medium text-[#d0d0d0]">
                           {confidencePct}
                         </span>
                       )}
@@ -419,7 +416,7 @@ function ActivityHistory() {
                         <span
                           className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium ring-1 ${
                             isHidden
-                              ? 'bg-indigo-300/10 text-indigo-200 ring-indigo-300/15'
+                              ? 'bg-white/[0.05] text-[#d0d0d0] ring-white/[0.1]'
                               : 'bg-transparent text-slate-500 ring-white/[0.08]'
                           }`}
                         >

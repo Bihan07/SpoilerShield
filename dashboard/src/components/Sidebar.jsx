@@ -1,5 +1,8 @@
-import { RefreshCw, Shield, ShieldOff, X } from 'lucide-react'
+import { RefreshCw, ShieldOff, X } from 'lucide-react'
 import { NAV_ITEMS } from '../config/navigation'
+
+const LOGO_SRC =
+  '/WhatsApp%20Image%202026-12-29%20at%2016.05.58%20%281%29.jpeg'
 
 const BACKEND_STATUS_META = {
   mock: {
@@ -9,8 +12,8 @@ const BACKEND_STATUS_META = {
   },
   connected: {
     label: 'Backend Connected',
-    dot: 'bg-emerald-400',
-    text: 'text-emerald-300',
+    dot: 'bg-[#b8b8b8]',
+    text: 'text-[#b8b8b8]',
   },
   unavailable: {
     label: 'Backend Unavailable',
@@ -42,51 +45,38 @@ function Sidebar({
   return (
     <aside
       aria-label="Primary navigation"
-      className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-white/[0.07] bg-[#14161c] transition-transform duration-200 ease-out lg:static lg:translate-x-0 ${
-        isOpen ? 'translate-x-0 shadow-2xl shadow-black/40 lg:shadow-none' : '-translate-x-full'
+      className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col overflow-y-auto border-r border-[#202020] bg-black transition-transform duration-200 ease-out md:static md:w-40 md:translate-x-0 ${
+        isOpen
+          ? 'translate-x-0 shadow-2xl shadow-black/40 md:shadow-none'
+          : '-translate-x-full'
       }`}
     >
-      {/* Brand Header */}
-      <div className="flex items-start justify-between border-b border-white/[0.07] px-6 py-6">
+      <div className="relative flex items-center justify-center px-3 py-2">
         <button
           type="button"
           onClick={() => onSelectSection('overview')}
-          className="flex min-w-0 items-center gap-3.5 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#9b9cf2]"
+          aria-label="Go to Overview"
+          className="flex w-full max-w-[124px] justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FEFE2F]"
         >
-          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#515b9e] to-[#66548f] text-white shadow-lg shadow-indigo-950/30 ring-1 ring-white/10">
-            <Shield className="h-5 w-5" strokeWidth={2.2} />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <p className="truncate text-[15px] font-semibold tracking-[0.01em] text-slate-100">
-                SpoilerShield
-              </p>
-              <span className="rounded bg-indigo-300/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-indigo-200">
-                AI
-              </span>
-            </div>
-            <p className="mt-1 text-[11px] leading-tight text-slate-400">
-              Enjoy the story. Not the spoilers.
-            </p>
-          </div>
+          <img
+            src={LOGO_SRC}
+            alt="SpoilerShield"
+            className="block h-auto w-full object-contain"
+          />
         </button>
 
         <button
           type="button"
           onClick={onClose}
           aria-label="Close navigation menu"
-          className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/[0.07] hover:text-slate-100 lg:hidden"
+          className="absolute top-2 right-2 rounded-md p-1.5 text-[#b8b8b8] transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FEFE2F] md:hidden"
         >
           <X className="h-5 w-5" />
         </button>
       </div>
 
-      {/* Navigation Links */}
-      <nav className="flex-1 overflow-y-auto px-4 py-7">
-        <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-          Workspace
-        </p>
-        <ul className="space-y-1.5">
+      <nav className="px-2 pt-4">
+        <ul className="space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon
             const isSelected = activeSection === item.id
@@ -97,33 +87,26 @@ function Sidebar({
                   type="button"
                   onClick={() => onSelectSection(item.id)}
                   aria-current={isSelected ? 'page' : undefined}
-                  className={`group relative flex w-full items-center gap-3.5 rounded-lg px-3.5 py-3 text-left text-[13px] font-medium transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9b9cf2] ${
+                  className={`group flex w-full items-center gap-2 rounded-md px-2.5 py-2.5 text-left text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FEFE2F] ${
                     isSelected
-                      ? 'bg-indigo-300/[0.09] text-indigo-100'
-                      : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-100'
+                      ? 'bg-[#FEFE2F] text-black'
+                      : 'text-white hover:bg-white/[0.06]'
                   }`}
                 >
-                  {isSelected && (
-                    <span
-                      className="absolute inset-y-2.5 left-0 w-0.5 rounded-r-full bg-indigo-300"
-                      aria-hidden="true"
-                    />
-                  )}
                   <Icon
-                    className={`h-[18px] w-[18px] shrink-0 transition-all duration-150 ${
+                    className={`h-3.5 w-3.5 shrink-0 ${
                       isSelected
-                        ? 'text-indigo-200'
-                        : 'text-slate-500 group-hover:text-slate-300'
+                        ? 'text-black'
+                        : 'text-[#FEFE2F] group-hover:text-white'
                     }`}
-                    strokeWidth={isSelected ? 2.2 : 1.9}
+                    strokeWidth={2}
+                    aria-hidden="true"
                   />
-                  <span className="truncate">{item.label}</span>
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   {item.id === 'shows' && typeof showCount === 'number' && (
                     <span
-                      className={`tabular-nums ml-auto rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        isSelected
-                          ? 'bg-white/[0.08] text-indigo-100'
-                          : 'bg-white/[0.06] text-slate-400'
+                      className={`tabular-nums shrink-0 text-[10px] ${
+                        isSelected ? 'text-black/70' : 'text-[#b8b8b8]'
                       }`}
                     >
                       {showCount}
@@ -136,62 +119,58 @@ function Sidebar({
         </ul>
       </nav>
 
-      {/* Bottom protection and backend status */}
-      <div className="border-t border-white/[0.07] px-6 py-5">
-        <div>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              {isActive ? (
-                <span className="relative flex h-2.5 w-2.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-40" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-                </span>
-              ) : (
-                <ShieldOff className="h-3.5 w-3.5 text-slate-500" />
-              )}
-              <span className="text-xs font-medium text-slate-200">
-                {isActive ? 'Protection Active' : 'Protection Paused'}
-              </span>
-            </div>
-
-            <span
-              className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                redditEnabled && isActive
-                  ? 'bg-emerald-400/10 text-emerald-300'
-                  : 'bg-white/[0.05] text-slate-500'
-              }`}
-            >
-              Reddit
-            </span>
-          </div>
-
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-            {isActive
-              ? `Guarding ${typeof showCount === 'number' ? showCount : '—'} ${
-                  showCount === 1 ? 'show' : 'shows'
-                }${redditEnabled ? ' · Reddit on' : ' · Reddit paused'}.`
-              : 'Protection is paused locally.'}
-          </p>
-
-          <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/[0.07] pt-3">
-            <span className={`inline-flex items-center gap-1.5 text-[10px] font-semibold ${statusMeta.text}`}>
-              <span className={`h-1.5 w-1.5 rounded-full ${statusMeta.dot}`} aria-hidden="true" />
-              <span>{statusMeta.label}</span>
-            </span>
-
-            {backendStatus === 'unavailable' && onRetryHealth && (
-              <button
-                type="button"
-                onClick={onRetryHealth}
-                title="Retry backend connection"
-                aria-label="Retry backend connection"
-                className="inline-flex items-center gap-1 rounded bg-rose-400/10 px-1.5 py-0.5 text-[10px] font-medium text-rose-300 transition-colors hover:bg-rose-400/15"
-              >
-                <RefreshCw className="h-2.5 w-2.5" />
-                <span>Retry</span>
-              </button>
+      <div className="mx-2 mt-7 rounded-lg border border-[#242424] bg-[#111111] px-2.5 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {isActive ? (
+              <span
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#FEFE2F]"
+                aria-hidden="true"
+              />
+            ) : (
+              <ShieldOff
+                className="h-3 w-3 shrink-0 text-[#888888]"
+                aria-hidden="true"
+              />
             )}
+            <span className="truncate text-[10px] font-semibold text-[#FEFE2F]">
+              {isActive ? 'Protection Active' : 'Protection Paused'}
+            </span>
           </div>
+          <span className="shrink-0 text-[9px] text-[#c8c8c8]">Reddit</span>
+        </div>
+
+        <p className="mt-1.5 text-[9px] leading-relaxed text-[#b0b0b0]">
+          {isActive
+            ? `Guarding ${typeof showCount === 'number' ? showCount : '—'} ${
+                showCount === 1 ? 'show' : 'shows'
+              } · Reddit ${redditEnabled ? 'on' : 'paused'}.`
+            : 'Protection is paused locally.'}
+        </p>
+
+        <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#292929] pt-2">
+          <span
+            className={`inline-flex min-w-0 items-center gap-1.5 truncate text-[9px] font-medium ${statusMeta.text}`}
+          >
+            <span
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusMeta.dot}`}
+              aria-hidden="true"
+            />
+            <span className="truncate">{statusMeta.label}</span>
+          </span>
+
+          {backendStatus === 'unavailable' && onRetryHealth && (
+            <button
+              type="button"
+              onClick={onRetryHealth}
+              title="Retry backend connection"
+              aria-label="Retry backend connection"
+              className="inline-flex shrink-0 items-center gap-1 rounded bg-rose-400/10 px-1.5 py-0.5 text-[9px] font-medium text-rose-300 transition-colors hover:bg-rose-400/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-300"
+            >
+              <RefreshCw className="h-2.5 w-2.5" aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+          )}
         </div>
       </div>
     </aside>

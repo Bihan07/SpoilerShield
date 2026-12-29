@@ -8,7 +8,7 @@ function ShowPoster({ show, className = '' }) {
 
   return (
     <div
-      className={`relative aspect-[2/3] overflow-hidden bg-[#22252d] ${className}`}
+      className={`relative aspect-[2/3] overflow-hidden bg-[#141414] ${className}`}
       role={hasPoster ? undefined : 'img'}
       aria-label={hasPoster ? undefined : `${show} poster artwork unavailable`}
     >
@@ -22,7 +22,7 @@ function ShowPoster({ show, className = '' }) {
           onError={() => setFailedPosterSrc(posterSrc)}
         />
       ) : (
-        <div className="flex h-full items-center justify-center px-3 text-center text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">
+        <div className="flex h-full items-center justify-center px-3 text-center text-[10px] font-medium uppercase tracking-[0.14em] text-[#8a8a8a]">
           Artwork unavailable
         </div>
       )}

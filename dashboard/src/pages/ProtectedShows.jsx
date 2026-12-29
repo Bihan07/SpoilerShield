@@ -133,17 +133,14 @@ function ProtectedShows({ onShowsSync }) {
   }
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-5">
       {/* Watchlist introduction */}
-      <section className="flex flex-col gap-5 border-b border-white/[0.08] pb-7 sm:flex-row sm:items-end sm:justify-between">
+      <section className="flex flex-col gap-4 border-b border-[#292929] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-indigo-200/80">
-            Watchlist
-          </p>
-          <h2 className="mt-2 font-serif text-2xl font-medium tracking-tight text-slate-100 sm:text-3xl">
-            Your protected shows
+          <h2 className="text-xl font-bold tracking-tight text-[#FEFE2F] sm:text-[22px]">
+            WATCHLIST
           </h2>
-          <p className="mt-2 text-sm leading-6 text-slate-400">
+          <p className="mt-1 text-[10px] leading-relaxed text-[#b8b8b8]">
             Keep your watched-through episode current so protection stays aligned
             with your progress.
           </p>
@@ -155,7 +152,7 @@ function ProtectedShows({ onShowsSync }) {
               Sample Data
             </span>
           )}
-          <span className="tabular-nums text-sm font-medium text-slate-300">
+          <span className="tabular-nums text-xs font-medium text-[#b8b8b8]">
             {isLoading || !hasLoaded
               ? '—'
               : `${protectedShows.length} ${protectedShows.length === 1 ? 'show' : 'shows'}`}
@@ -167,7 +164,7 @@ function ProtectedShows({ onShowsSync }) {
       <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1">
           <Search
-            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500"
+            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8a8a8a]"
             aria-hidden="true"
           />
           <input
@@ -177,14 +174,14 @@ function ProtectedShows({ onShowsSync }) {
             placeholder="Search protected shows..."
             aria-label="Search protected shows"
             disabled={isLoading || !hasLoaded}
-            className="w-full rounded-lg border border-white/[0.1] bg-white/[0.03] py-3 pr-10 pl-10 text-sm text-slate-100 placeholder:text-slate-500 transition-colors focus:border-indigo-300/50 focus:bg-white/[0.05] focus:outline-none focus:ring-2 focus:ring-indigo-300/10 disabled:opacity-50"
+            className="w-full rounded-lg border border-[#292929] bg-[#111111] py-3 pr-10 pl-10 text-sm text-white placeholder:text-[#777777] transition-colors focus:border-[#FEFE2F]/70 focus:outline-none focus:ring-2 focus:ring-[#FEFE2F]/15 disabled:opacity-50"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Clear search"
-              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-slate-500 transition-colors hover:bg-white/[0.08] hover:text-slate-200"
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-[#8a8a8a] transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-2 focus-visible:outline-[#FEFE2F]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -195,7 +192,7 @@ function ProtectedShows({ onShowsSync }) {
           type="button"
           onClick={() => setIsAddModalOpen(true)}
           disabled={isLoading || !hasLoaded}
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-indigo-300/15 px-4 py-3 text-sm font-medium text-indigo-100 transition-colors hover:bg-indigo-300/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#FEFE2F] px-4 py-3 text-sm font-semibold text-black transition-colors hover:bg-[#f1f129] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FEFE2F] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus className="h-4 w-4" strokeWidth={2.2} />
           <span>Add Show</span>
@@ -216,7 +213,7 @@ function ProtectedShows({ onShowsSync }) {
             type="button"
             onClick={() => setFeedback('')}
             aria-label="Dismiss notification"
-            className="rounded-md p-0.5 text-emerald-300 transition-colors hover:bg-emerald-300/10"
+            className="rounded-md p-0.5 text-emerald-300 transition-colors hover:bg-emerald-300/10 focus-visible:outline-2 focus-visible:outline-[#FEFE2F]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -232,7 +229,7 @@ function ProtectedShows({ onShowsSync }) {
           <button
             type="button"
             onClick={() => loadShows()}
-            className="inline-flex w-fit items-center gap-1.5 rounded-md border border-rose-300/20 bg-rose-400/[0.08] px-3 py-1.5 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-400/[0.14]"
+            className="inline-flex w-fit items-center gap-1.5 rounded-md border border-rose-300/20 bg-rose-400/[0.08] px-3 py-1.5 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-400/[0.14] focus-visible:outline-2 focus-visible:outline-[#FEFE2F]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Retry</span>
@@ -246,7 +243,7 @@ function ProtectedShows({ onShowsSync }) {
           {[1, 2, 3].map((slot) => (
             <div
               key={slot}
-              className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#1d2028] p-3 sm:p-4"
+              className="overflow-hidden rounded-lg border border-[#292929] bg-[#111111] p-3 sm:p-4"
             >
               <div className="aspect-[2/3] animate-pulse rounded-md bg-white/[0.05]" />
               <div className="space-y-2 pt-4">
@@ -257,52 +254,52 @@ function ProtectedShows({ onShowsSync }) {
           ))}
         </div>
       ) : !hasLoaded ? (
-        <section className="flex flex-col items-center justify-center rounded-xl border border-rose-300/20 bg-rose-400/[0.04] px-6 py-14 text-center">
-          <p className="text-sm font-semibold text-slate-100">
+        <section className="flex flex-col items-center justify-center rounded-lg border border-rose-300/20 bg-[#111111] px-6 py-14 text-center">
+          <p className="text-sm font-semibold text-white">
             Could not load protected shows
           </p>
-          <p className="mt-2 text-xs text-slate-400">
+          <p className="mt-2 text-xs text-[#b8b8b8]">
             Verify the FastAPI server is running and click Retry.
           </p>
           <button
             type="button"
             onClick={() => loadShows()}
-            className="mt-5 inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-4 py-2.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/[0.08]"
+            className="mt-5 inline-flex items-center gap-1.5 rounded-lg border border-[#333333] bg-[#181818] px-4 py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#222222] focus-visible:outline-2 focus-visible:outline-[#FEFE2F]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Retry</span>
           </button>
         </section>
       ) : protectedShows.length === 0 ? (
-        <section className="flex flex-col items-center justify-center rounded-xl border border-white/[0.08] bg-[#1d2028] px-6 py-16 text-center">
-          <h3 className="text-base font-semibold text-slate-100">
+        <section className="flex flex-col items-center justify-center rounded-lg border border-[#292929] bg-[#111111] px-6 py-16 text-center">
+          <h3 className="text-base font-semibold text-white">
             No protected shows yet
           </h3>
-          <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-400">
+          <p className="mt-2 max-w-sm text-xs leading-relaxed text-[#b8b8b8]">
             Add a TV show and your latest watched episode so SpoilerShield knows
             which plot twists to keep hidden.
           </p>
           <button
             type="button"
             onClick={() => setIsAddModalOpen(true)}
-            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-indigo-300/15 px-4 py-2.5 text-sm font-medium text-indigo-100 transition-colors hover:bg-indigo-300/20"
+            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#FEFE2F] px-4 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-[#f1f129] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FEFE2F]"
           >
             <Plus className="h-4 w-4" />
             <span>Add Your First Show</span>
           </button>
         </section>
       ) : filteredShows.length === 0 ? (
-        <section className="flex flex-col items-center justify-center rounded-xl border border-white/[0.08] bg-[#1d2028] px-6 py-12 text-center">
-          <h3 className="text-sm font-semibold text-slate-100">
+        <section className="flex flex-col items-center justify-center rounded-lg border border-[#292929] bg-[#111111] px-6 py-12 text-center">
+          <h3 className="text-sm font-semibold text-white">
             No shows match &ldquo;{searchQuery.trim()}&rdquo;
           </h3>
-          <p className="mt-2 text-xs text-slate-400">
+          <p className="mt-2 text-xs text-[#b8b8b8]">
             Try a different title or clear your search to view all protected shows.
           </p>
           <button
             type="button"
             onClick={() => setSearchQuery('')}
-            className="mt-5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-4 py-2.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/[0.08]"
+            className="mt-5 rounded-lg border border-[#333333] bg-[#181818] px-4 py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#222222] focus-visible:outline-2 focus-visible:outline-[#FEFE2F]"
           >
             Clear Search
           </button>
