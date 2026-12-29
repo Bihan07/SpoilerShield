@@ -1,7 +1,7 @@
 import os
 import re
 
-from schemas import AnalyzeRequest, AnalyzeResponse, ProtectedShow
+from schemas import AnalyzeRequest, AnalyzeResponse, BatchAnalyzeItem, ProtectedShow
 from services import gemini_classifier, reference_data
 
 MAJOR_KEYWORDS = ("dies", "died", "dead", "kills", "killed", "death", "finale", "twist")
@@ -318,37 +318,32 @@ def _system_status_response(show: str) -> AnalyzeResponse:
     )
 
 
-def classify_text(
+def _classify_before_gemini(
     request: AnalyzeRequest,
     protected_shows: list[ProtectedShow],
-) -> AnalyzeResponse:
-    """Route classification to either mock rules or Gemini based on CLASSIFIER_MODE.
-
-    Text that does not match a protected show by name, alias, or subreddit
-    returns SAFE without calling Gemini. That short-circuit does not apply to
-    system-generated AI status text, which stays blurred.
-    """
+    mode: str | None = None,
+) -> tuple[ProtectedShow | None, AnalyzeResponse | None, str]:
     target = find_target_show(request, protected_shows)
     if _is_system_generated_status_text(request.text):
         show_name = target.show if target is not None else (request.show or "").strip() or "Unknown"
-        return _system_status_response(show_name)
+        return target, _system_status_response(show_name), mode or ""
 
     if target is None:
-        return AnalyzeResponse(
+        return target, AnalyzeResponse(
             show=request.show or "Unknown",
             classification="SAFE",
             reason="This text does not match any show in your protected list.",
             confidence=0.90,
             source="mock",
-        )
+        ), mode or ""
 
-    mode = os.getenv("CLASSIFIER_MODE", "gemini").strip().lower()
+    mode = mode or os.getenv("CLASSIFIER_MODE", "gemini").strip().lower()
     if mode == "mock":
-        return classify_with_mock(request, protected_shows)
+        return target, classify_with_mock(request, protected_shows), mode
     if mode == "gemini":
-        return gemini_classifier.classify_with_gemini(request, target)
+        return target, None, mode
 
-    return AnalyzeResponse(
+    return target, AnalyzeResponse(
         show=target.show,
         classification="POTENTIAL_SPOILER",
         reason=(
@@ -357,4 +352,83 @@ def classify_text(
         ),
         confidence=0.0,
         source="fallback",
+    ), mode
+
+
+def classify_text(
+    request: AnalyzeRequest,
+    protected_shows: list[ProtectedShow],
+) -> AnalyzeResponse:
+    """Route one item through the existing mock or Gemini classification flow."""
+    target, result, mode = _classify_before_gemini(request, protected_shows)
+    if result is not None:
+        return result
+    if target is None:
+        return AnalyzeResponse(
+            show=request.show or "Unknown",
+            classification="POTENTIAL_SPOILER",
+            reason="Could not identify a protected show. Kept blurred for manual review.",
+            confidence=0.0,
+            source="fallback",
+        )
+    if mode == "gemini":
+        return gemini_classifier.classify_with_gemini(request, target)
+    return AnalyzeResponse(
+        show=target.show,
+        classification="POTENTIAL_SPOILER",
+        reason="Could not classify this item. Kept blurred for manual review.",
+        confidence=0.0,
+        source="fallback",
     )
+
+
+def classify_batch(
+    items: list[BatchAnalyzeItem],
+    protected_shows: list[ProtectedShow],
+) -> list[AnalyzeResponse]:
+    """Classify each batch item independently, sharing one Gemini invocation."""
+    mode = os.getenv("CLASSIFIER_MODE", "gemini").strip().lower()
+    results: list[AnalyzeResponse | None] = []
+    gemini_items: list[tuple[str, AnalyzeRequest, ProtectedShow]] = []
+
+    for item in items:
+        target, result, item_mode = _classify_before_gemini(item, protected_shows, mode)
+        results.append(result)
+        if result is None and target is not None and item_mode == "gemini":
+            gemini_items.append((item.id, item, target))
+        elif result is None:
+            results[-1] = AnalyzeResponse(
+                show=target.show if target is not None else item.show or "Unknown",
+                classification="POTENTIAL_SPOILER",
+                reason="Could not classify this item. Kept blurred for manual review.",
+                confidence=0.0,
+                source="fallback",
+            )
+
+    if gemini_items:
+        gemini_results = gemini_classifier.classify_with_gemini_batch(gemini_items)
+        for index, item in enumerate(items):
+            if results[index] is None:
+                results[index] = gemini_results.get(
+                    item.id,
+                    AnalyzeResponse(
+                        show=item.show or "Unknown",
+                        classification="POTENTIAL_SPOILER",
+                        reason="No reliable batch result. Kept blurred for manual review.",
+                        confidence=0.0,
+                        source="fallback",
+                    ),
+                )
+
+    return [
+        result
+        if result is not None
+        else AnalyzeResponse(
+            show=item.show or "Unknown",
+            classification="POTENTIAL_SPOILER",
+            reason="No reliable batch result. Kept blurred for manual review.",
+            confidence=0.0,
+            source="fallback",
+        )
+        for item, result in zip(items, results)
+    ]

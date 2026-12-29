@@ -1,6 +1,12 @@
 from fastapi import APIRouter
 
-from schemas import AnalyzeRequest, AnalyzeResponse
+from schemas import (
+    AnalyzeRequest,
+    AnalyzeResponse,
+    BatchAnalyzeRequest,
+    BatchAnalyzeResponse,
+    BatchAnalyzeResult,
+)
 from services import classifier, storage
 
 router = APIRouter(tags=["Analyze"])
@@ -26,3 +32,25 @@ def analyze_text(payload: AnalyzeRequest) -> AnalyzeResponse:
         )
 
     return result
+
+
+@router.post("/analyze/batch", response_model=BatchAnalyzeResponse)
+def analyze_batch(payload: BatchAnalyzeRequest) -> BatchAnalyzeResponse:
+    """Classify up to five items while preserving a result for each input ID."""
+    settings = storage.get_settings()
+    results = classifier.classify_batch(payload.items, settings.protectedShows)
+
+    response_results = []
+    for item, result in zip(payload.items, results):
+        if not result.retryable:
+            storage.record_activity(
+                text=item.text,
+                content_type=item.contentType,
+                subreddit=item.subreddit,
+                result=result,
+            )
+        response_results.append(
+            BatchAnalyzeResult(id=item.id, **result.model_dump())
+        )
+
+    return BatchAnalyzeResponse(results=response_results)

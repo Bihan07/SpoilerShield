@@ -2,12 +2,13 @@ import hashlib
 import json
 import logging
 import os
+import re
 import time
 from collections import OrderedDict, deque
 from threading import Lock
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from schemas import AnalyzeRequest, AnalyzeResponse, ProtectedShow
 from services import reference_data
@@ -61,6 +62,17 @@ class GeminiSpoilerVerdict(BaseModel):
     classification: Literal["SAFE", "POTENTIAL_SPOILER", "MAJOR_SPOILER"]
     reason: str = Field(..., min_length=1, max_length=300)
     confidence: float = Field(..., ge=0.0, le=1.0)
+
+
+class GeminiBatchVerdictItem(BaseModel):
+    id: str = Field(..., min_length=1, max_length=120)
+    classification: Literal["SAFE", "POTENTIAL_SPOILER", "MAJOR_SPOILER"]
+    reason: str = Field(..., min_length=1, max_length=300)
+    confidence: float = Field(..., ge=0.0, le=1.0)
+
+
+class GeminiBatchVerdict(BaseModel):
+    results: list[GeminiBatchVerdictItem] = Field(..., min_length=1, max_length=5)
 
 
 _state_lock = Lock()
@@ -333,6 +345,104 @@ def _validate_verdict(raw_text: str | None, show: str) -> AnalyzeResponse:
     )
 
 
+def _batch_fallbacks(
+    items: list[tuple[str, AnalyzeRequest, ProtectedShow]],
+    reason: str,
+    *,
+    retryable: bool = False,
+) -> dict[str, AnalyzeResponse]:
+    return {
+        item_id: _fail_closed(target.show, reason, retryable=retryable)
+        for item_id, _, target in items
+    }
+
+
+def _validate_batch_results(
+    raw_text: str | None,
+    items: list[tuple[str, AnalyzeRequest, ProtectedShow]],
+) -> dict[str, AnalyzeResponse]:
+    if not raw_text or not raw_text.strip():
+        return _batch_fallbacks(
+            items, "Gemini returned an empty batch. Kept blurred for manual review."
+        )
+
+    try:
+        payload = json.loads(raw_text)
+    except (json.JSONDecodeError, TypeError):
+        return _batch_fallbacks(
+            items, "Gemini returned malformed batch data. Kept blurred for manual review."
+        )
+
+    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+        return _batch_fallbacks(
+            items, "Gemini returned an invalid batch. Kept blurred for manual review."
+        )
+
+    expected = {item_id: target for item_id, _, target in items}
+    counts: dict[str, int] = {}
+    rows: dict[str, dict[str, Any]] = {}
+    for row in payload["results"]:
+        if not isinstance(row, dict):
+            continue
+        item_id = row.get("id")
+        if not isinstance(item_id, str) or item_id not in expected:
+            logger.warning("Gemini batch response included an unknown item ID.")
+            continue
+        counts[item_id] = counts.get(item_id, 0) + 1
+        if counts[item_id] == 1:
+            rows[item_id] = row
+
+    results: dict[str, AnalyzeResponse] = {}
+    for item_id, _, target in items:
+        count = counts.get(item_id, 0)
+        if count == 0:
+            results[item_id] = _fail_closed(
+                target.show,
+                "Gemini omitted this batch item. Kept blurred for manual review.",
+            )
+            continue
+        if count > 1:
+            results[item_id] = _fail_closed(
+                target.show,
+                "Gemini returned duplicate results for this item. Kept blurred for manual review.",
+            )
+            continue
+
+        try:
+            if set(rows[item_id]) != {
+                "id",
+                "classification",
+                "reason",
+                "confidence",
+            }:
+                raise ValueError("Batch verdict contains unexpected fields.")
+            reason = rows[item_id].get("reason")
+            confidence = rows[item_id].get("confidence")
+            if not isinstance(reason, str) or not reason.strip():
+                raise ValueError("Batch verdict reason must not be empty.")
+            if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
+                raise ValueError("Batch verdict confidence must be numeric.")
+            verdict = GeminiBatchVerdictItem.model_validate(rows[item_id])
+            validated = _validate_verdict(
+                verdict.model_dump_json(exclude={"id"}),
+                target.show,
+            )
+        except (ValidationError, ValueError, TypeError) as error:
+            logger.warning(
+                "Gemini returned an invalid batch result for item (%s)",
+                type(error).__name__,
+            )
+            results[item_id] = _fail_closed(
+                target.show,
+                "Gemini returned an invalid result for this item. Kept blurred for manual review.",
+            )
+            continue
+
+        results[item_id] = validated
+
+    return results
+
+
 def _is_quota_or_rate_error(error: Exception) -> bool:
     message = str(error).lower()
     return (
@@ -340,6 +450,63 @@ def _is_quota_or_rate_error(error: Exception) -> bool:
         or "resource_exhausted" in message
         or "quota" in message
         or "rate limit" in message
+    )
+
+
+def _get_http_status_code(error: Exception) -> int | None:
+    code = getattr(error, "code", None)
+    if isinstance(code, int) and not isinstance(code, bool):
+        return code
+
+    response = getattr(error, "response", None)
+    status_code = getattr(response, "status_code", None)
+    if isinstance(status_code, int) and not isinstance(status_code, bool):
+        return status_code
+    return None
+
+
+def _redact_api_key(message: str) -> str:
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if api_key:
+        message = message.replace(api_key, "[REDACTED_API_KEY]")
+    return re.sub(r"\bAIza[0-9A-Za-z_-]{20,}\b", "[REDACTED_API_KEY]", message)
+
+
+def _gemini_error_category(
+    error: Exception,
+    status_code: int | None,
+    message: str,
+) -> str:
+    lowered = message.lower()
+    if status_code in {401, 403} or any(
+        marker in lowered
+        for marker in ("api key", "unauthenticated", "unauthorized", "permission denied")
+    ):
+        return "authentication/authorization"
+    if status_code == 404 or "model not found" in lowered:
+        return "model availability"
+    if status_code == 429 or _is_quota_or_rate_error(error):
+        return "quota/rate limit"
+    if status_code == 400 or any(
+        marker in lowered
+        for marker in ("invalid_argument", "invalid request", "malformed request")
+    ):
+        return "invalid request format"
+    return "unclassified"
+
+
+def _log_gemini_batch_error(error: Exception) -> None:
+    raw_message = getattr(error, "message", None)
+    if not isinstance(raw_message, str) or not raw_message.strip():
+        raw_message = str(error)
+    message = _redact_api_key(raw_message)
+    status_code = _get_http_status_code(error)
+    logger.warning(
+        "Gemini batch error: exception=%s HTTP status=%s category=%s message=%s",
+        type(error).__name__,
+        status_code if status_code is not None else "unavailable",
+        _gemini_error_category(error, status_code, message),
+        message,
     )
 
 
@@ -437,3 +604,129 @@ def classify_with_gemini(
             target.show,
             "AI check failed or returned an invalid response. Kept blurred for manual review.",
         )
+
+
+def classify_with_gemini_batch(
+    items: list[tuple[str, AnalyzeRequest, ProtectedShow]],
+) -> dict[str, AnalyzeResponse]:
+    """Classify cache misses in one Gemini request and return results by input ID."""
+    if not items:
+        return {}
+
+    config = _get_config()
+    api_key = config["api_key"]
+    model = config["model"]
+    if api_key in PLACEHOLDER_API_KEYS:
+        return _batch_fallbacks(
+            items,
+            "Gemini API key is not configured on the backend. Kept blurred for manual review.",
+        )
+
+    results: dict[str, AnalyzeResponse] = {}
+    pending: list[tuple[str, AnalyzeRequest, ProtectedShow, str, str]] = []
+    for item_id, request, target in items:
+        reference_context, reference_fingerprint = _get_reference_context_safe(
+            request, target
+        )
+        cache_key = _build_cache_key(
+            request, target, model, reference_fingerprint
+        )
+        cached = _get_cached_result(cache_key)
+        if cached is not None:
+            results[item_id] = cached
+        else:
+            pending.append(
+                (item_id, request, target, cache_key, reference_context)
+            )
+
+    if not pending:
+        return results
+
+    pending_items = [
+        (item_id, request, target)
+        for item_id, request, target, _, _ in pending
+    ]
+    if _is_in_quota_cooldown():
+        results.update(
+            _batch_fallbacks(
+                pending_items,
+                "AI temporarily unavailable (quota/rate limit cooldown). Kept blurred for manual review.",
+            )
+        )
+        return results
+
+    if not _acquire_rate_limit_slot(config["max_calls_per_minute"]):
+        results.update(
+            _batch_fallbacks(
+                pending_items,
+                "Local Gemini RPM limit reached. Retrying shortly; kept blurred for manual review.",
+                retryable=True,
+            )
+        )
+        return results
+
+    try:
+        from google.genai import types
+
+        client = _get_client(api_key, config["timeout_seconds"])
+        contents = json.dumps(
+            {
+                "items": [
+                    {
+                        "id": item_id,
+                        "analysis": _build_prompt(request, target, reference_context),
+                    }
+                    for item_id, request, target, _, reference_context in pending
+                ]
+            },
+            ensure_ascii=False,
+        )
+        response = client.models.generate_content(
+            model=model,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=(
+                    SYSTEM_INSTRUCTION
+                    + "\nClassify every item independently. Return an object with "
+                    "a results array containing one result for each exact input ID. "
+                    "Each result must contain id, classification, reason, and "
+                    "confidence. Do not return unknown or duplicate IDs."
+                ),
+                temperature=0.1,
+                response_mime_type="application/json",
+                response_schema=GeminiBatchVerdict,
+            ),
+        )
+
+        batch_results = _validate_batch_results(
+            getattr(response, "text", None),
+            pending_items,
+        )
+        for item_id, _, target, cache_key, _ in pending:
+            result = batch_results[item_id]
+            _store_cached_result(cache_key, result, config["cache_ttl_seconds"])
+            results[item_id] = result
+        return results
+
+    except ImportError:
+        logger.error("google-genai package is not installed.")
+        results.update(
+            _batch_fallbacks(
+                pending_items,
+                "Gemini SDK is not installed on the backend. Kept blurred for manual review.",
+            )
+        )
+    except Exception as error:
+        _log_gemini_batch_error(error)
+        if _is_timeout_error(error):
+            logger.warning("Gemini batch request timed out.")
+            reason = "AI check timed out. Kept blurred for manual review."
+        elif _is_quota_or_rate_error(error):
+            _start_quota_cooldown()
+            logger.warning("Gemini batch quota/rate error.")
+            reason = "Gemini API quota or rate limit exceeded. Kept blurred for manual review."
+        else:
+            reason = "AI check failed or returned an invalid response. Kept blurred for manual review."
+        results.update(_batch_fallbacks(pending_items, reason))
+
+    return results

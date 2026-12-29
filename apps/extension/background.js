@@ -9,7 +9,15 @@ const ALLOWED_CLASSIFICATIONS = new Set([
   "POTENTIAL_SPOILER",
   "MAJOR_SPOILER"
 ]);
+const ALLOWED_ANALYSIS_SOURCES = new Set([
+  "mock",
+  "gemini",
+  "cache",
+  "fallback"
+]);
 const MAX_CONCURRENT_ANALYSES = 6;
+const MAX_ANALYSIS_BATCH_SIZE = 5;
+const BATCH_COLLECTION_WINDOW_MS = 500;
 const MAX_RETRYABLE_RETRIES = 3;
 const RETRY_BACKOFF_MS = [2000, 5000, 10000];
 
@@ -136,6 +144,9 @@ const analysisQueue = [];
 const dedupeInFlight = new Map();
 const dedupeResults = new Map();
 let activeAnalyses = 0;
+let batchCollectionTimer = null;
+let analysisQueueReady = false;
+let nextAnalysisJobId = 0;
 
 function noteProtectedShows(shows, initial = false) {
   const next = fingerprintShows(shows);
@@ -212,54 +223,140 @@ function dequeueNextJob() {
 }
 
 function pumpAnalysisQueue() {
-  while (activeAnalyses < MAX_CONCURRENT_ANALYSES && analysisQueue.length > 0) {
-    const job = dequeueNextJob();
-    activeAnalyses += 1;
-    runAnalysisJob(job).finally(() => {
-      activeAnalyses -= 1;
+  if (analysisQueue.length === 0) {
+    if (batchCollectionTimer !== null) {
+      clearTimeout(batchCollectionTimer);
+      batchCollectionTimer = null;
+    }
+    analysisQueueReady = false;
+    return;
+  }
+
+  if (analysisQueue.length >= MAX_ANALYSIS_BATCH_SIZE) {
+    analysisQueueReady = true;
+    if (batchCollectionTimer !== null) {
+      clearTimeout(batchCollectionTimer);
+      batchCollectionTimer = null;
+    }
+  } else if (!analysisQueueReady && batchCollectionTimer === null) {
+    batchCollectionTimer = setTimeout(() => {
+      batchCollectionTimer = null;
+      analysisQueueReady = true;
       pumpAnalysisQueue();
-    });
+    }, BATCH_COLLECTION_WINDOW_MS);
+  }
+
+  if (!analysisQueueReady || activeAnalyses >= MAX_CONCURRENT_ANALYSES) {
+    return;
+  }
+
+  const availableSlots = MAX_CONCURRENT_ANALYSES - activeAnalyses;
+  const batchSize = Math.min(
+    MAX_ANALYSIS_BATCH_SIZE,
+    analysisQueue.length,
+    availableSlots
+  );
+  const jobs = [];
+  for (let i = 0; i < batchSize; i += 1) {
+    jobs.push(dequeueNextJob());
+  }
+
+  if (analysisQueue.length === 0) {
+    analysisQueueReady = false;
+  }
+  activeAnalyses += jobs.length;
+  runAnalysisBatch(jobs).finally(() => {
+    activeAnalyses -= jobs.length;
+    pumpAnalysisQueue();
+  });
+}
+
+function makeAnalysisJobId() {
+  nextAnalysisJobId += 1;
+  return `analysis-${Date.now().toString(36)}-${nextAnalysisJobId.toString(36)}`;
+}
+
+function resolveAnalysisJob(job, outcome) {
+  if (
+    job.generation === progressGeneration &&
+    outcome?.ok === true &&
+    outcome?.result?.source !== "fallback"
+  ) {
+    dedupeResults.set(job.key, outcome);
+  }
+  job.resolve(outcome);
+
+  if (dedupeInFlight.get(job.key)?.promise === job.promise) {
+    dedupeInFlight.delete(job.key);
   }
 }
 
-async function runAnalysisJob(job) {
-  let outcome;
+async function runAnalysisBatch(jobs) {
   try {
-    let attempt = 0;
-    while (true) {
-      outcome = await analyzeWithBackend(job.body);
-      const retryable = outcome?.result?.retryable === true;
-      if (!retryable || attempt >= MAX_RETRYABLE_RETRIES) {
-        break;
-      }
-      attempt += 1;
-      console.warn(
-        `[SpoilerShield] Gemini rate limit. Retry ${attempt}/${MAX_RETRYABLE_RETRIES} after ${RETRY_BACKOFF_MS[attempt - 1]}ms.`
-      );
-      await delay(RETRY_BACKOFF_MS[attempt - 1]);
+    const batchOutcome = await analyzeBatchWithBackend(jobs);
+    if (batchOutcome.fallbackToSingle) {
+      await Promise.all(jobs.map((job) => runAnalysisJob(job)));
+      return;
     }
 
-    if (
-      job.generation === progressGeneration &&
-      outcome?.ok === true &&
-      outcome?.result?.source !== "fallback"
-    ) {
-      dedupeResults.set(job.key, outcome);
+    await Promise.all(
+      jobs.map((job) =>
+        runAnalysisJob(
+          job,
+          batchOutcome.outcomes.get(job.id) || {
+            ok: false,
+            result: makeFailClosedResult(
+              job.body.show,
+              "Backend returned no result. Kept blurred for manual review."
+            )
+          }
+        )
+      )
+    );
+  } catch (error) {
+    console.error("[SpoilerShield] Analysis batch failed:", error);
+    await Promise.all(
+      jobs.map((job) =>
+        runAnalysisJob(job, {
+          ok: false,
+          result: makeFailClosedResult(
+            job.body.show,
+            "Backend unavailable or returned an error. Kept blurred for manual review."
+          )
+        })
+      )
+    );
+  }
+}
+
+async function runAnalysisJob(job, initialOutcome = null) {
+  let outcome = initialOutcome;
+  try {
+    let attempt = 0;
+    while (!outcome || outcome?.result?.retryable === true) {
+      if (outcome) {
+        if (attempt >= MAX_RETRYABLE_RETRIES) {
+          break;
+        }
+        console.warn(
+          `[SpoilerShield] Gemini rate limit. Retry ${attempt + 1}/${MAX_RETRYABLE_RETRIES} after ${RETRY_BACKOFF_MS[attempt]}ms.`
+        );
+        await delay(RETRY_BACKOFF_MS[attempt]);
+        attempt += 1;
+      }
+      outcome = await analyzeWithBackend(job.body);
     }
-    job.resolve(outcome);
+
+    resolveAnalysisJob(job, outcome);
   } catch (error) {
     console.error("[SpoilerShield] Analysis queue job failed:", error);
-    job.resolve({
+    resolveAnalysisJob(job, {
       ok: false,
       result: makeFailClosedResult(
         job.body?.show,
         "Backend unavailable or returned an error. Kept blurred for manual review."
       )
     });
-  } finally {
-    if (dedupeInFlight.get(job.key)?.promise === job.promise) {
-      dedupeInFlight.delete(job.key);
-    }
   }
 }
 
@@ -289,6 +386,7 @@ function scheduleAnalysis(payload, rawPriority = 2) {
     resolve = res;
   });
   const job = {
+    id: makeAnalysisJobId(),
     key,
     body: prepared.body,
     priority,
@@ -399,6 +497,159 @@ async function analyzeWithBackend(body) {
           : "Backend unavailable or returned an error. Kept blurred for manual review."
       )
     };
+  }
+}
+
+function validateBatchAnalyzeResult(data, fallbackShow) {
+  if (
+    !data ||
+    typeof data !== "object" ||
+    typeof data.show !== "string" ||
+    !data.show.trim() ||
+    typeof data.reason !== "string" ||
+    !data.reason.trim() ||
+    typeof data.confidence !== "number" ||
+    !Number.isFinite(data.confidence) ||
+    data.confidence < 0 ||
+    data.confidence > 1 ||
+    !ALLOWED_ANALYSIS_SOURCES.has(data.source) ||
+    typeof data.retryable !== "boolean"
+  ) {
+    return null;
+  }
+
+  const validated = validateAnalyzeResult(data, fallbackShow);
+  if (!validated) {
+    return null;
+  }
+  if (
+    (validated.source === "fallback" &&
+      validated.classification !== "POTENTIAL_SPOILER") ||
+    (validated.retryable &&
+      (validated.source !== "fallback" ||
+        validated.classification !== "POTENTIAL_SPOILER"))
+  ) {
+    return null;
+  }
+  return validated;
+}
+
+function validateBatchAnalyzeResponse(data, jobs) {
+  const outcomes = new Map();
+  const jobsById = new Map(jobs.map((job) => [job.id, job]));
+  const failJob = (job, reason) => ({
+    ok: false,
+    result: makeFailClosedResult(job.body.show, reason)
+  });
+
+  if (!data || typeof data !== "object" || !Array.isArray(data.results)) {
+    for (const job of jobs) {
+      outcomes.set(
+        job.id,
+        failJob(job, "Backend returned an invalid batch. Kept blurred for manual review.")
+      );
+    }
+    return outcomes;
+  }
+
+  const resultCounts = new Map();
+  const resultsById = new Map();
+  for (const result of data.results) {
+    if (!result || typeof result !== "object" || typeof result.id !== "string") {
+      continue;
+    }
+    if (!jobsById.has(result.id)) {
+      console.warn("[SpoilerShield] Batch response included an unknown item ID.");
+      continue;
+    }
+    resultCounts.set(result.id, (resultCounts.get(result.id) || 0) + 1);
+    if (resultCounts.get(result.id) === 1) {
+      resultsById.set(result.id, result);
+    }
+  }
+
+  for (const job of jobs) {
+    const count = resultCounts.get(job.id) || 0;
+    if (count === 0) {
+      outcomes.set(
+        job.id,
+        failJob(job, "Backend omitted this batch item. Kept blurred for manual review.")
+      );
+      continue;
+    }
+    if (count > 1) {
+      outcomes.set(
+        job.id,
+        failJob(job, "Backend returned duplicate results for this item. Kept blurred for manual review.")
+      );
+      continue;
+    }
+
+    const result = validateBatchAnalyzeResult(
+      resultsById.get(job.id),
+      job.body.show
+    );
+    outcomes.set(
+      job.id,
+      result
+        ? { ok: true, result }
+        : failJob(
+            job,
+            "Backend returned an invalid result. Kept blurred for manual review."
+          )
+    );
+  }
+
+  return outcomes;
+}
+
+async function analyzeBatchWithBackend(jobs) {
+  try {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/analyze/batch`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        items: jobs.map((job) => ({
+          id: job.id,
+          ...job.body
+        }))
+      })
+    });
+
+    if (!response.ok) {
+      console.warn(
+        "[SpoilerShield] /analyze/batch failed:",
+        `HTTP ${response.status}; falling back to /analyze.`
+      );
+      return { fallbackToSingle: true };
+    }
+
+    const json = await response.json();
+    return {
+      fallbackToSingle: false,
+      outcomes: validateBatchAnalyzeResponse(json, jobs)
+    };
+  } catch (error) {
+    const isAbort = error?.name === "AbortError";
+    console.warn(
+      "[SpoilerShield] /analyze/batch failed:",
+      isAbort ? "Request timed out" : error?.message || error
+    );
+    if (!isAbort) {
+      return { fallbackToSingle: true };
+    }
+
+    const outcomes = new Map();
+    for (const job of jobs) {
+      outcomes.set(job.id, {
+        ok: false,
+        result: makeFailClosedResult(
+          job.body.show,
+          "Backend check timed out. Kept blurred for manual review."
+        )
+      });
+    }
+    return { fallbackToSingle: false, outcomes };
   }
 }
 

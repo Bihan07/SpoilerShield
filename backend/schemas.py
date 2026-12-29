@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 Classification = Literal["SAFE", "POTENTIAL_SPOILER", "MAJOR_SPOILER"]
 ContentType = Literal["post", "comment"]
@@ -53,6 +53,37 @@ class AnalyzeResponse(BaseModel):
     confidence: float = Field(..., ge=0.0, le=1.0)
     source: AnalysisSource = "mock"
     retryable: bool = False
+
+
+class BatchAnalyzeItem(AnalyzeRequest):
+    id: str = Field(..., min_length=1, max_length=120)
+
+    @field_validator("id")
+    @classmethod
+    def strip_id(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Batch item ID cannot be empty.")
+        return cleaned
+
+
+class BatchAnalyzeRequest(BaseModel):
+    items: list[BatchAnalyzeItem] = Field(..., min_length=1, max_length=5)
+
+    @model_validator(mode="after")
+    def require_unique_ids(self) -> "BatchAnalyzeRequest":
+        ids = [item.id for item in self.items]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Batch item IDs must be unique.")
+        return self
+
+
+class BatchAnalyzeResult(AnalyzeResponse):
+    id: str
+
+
+class BatchAnalyzeResponse(BaseModel):
+    results: list[BatchAnalyzeResult]
 
 
 class ActivityEntry(BaseModel):
