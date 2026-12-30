@@ -16,3 +16,9 @@ backend/state/
 .DS_Store
 Thumbs.db
 Microsoft/Windows/PowerShell/ModuleAnalysisCache
+
+# Node.js dependencies
+**/node_modules/
+
+# Frontend production build files
+**/dist/
