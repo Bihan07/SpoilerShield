@@ -1,2 +1,210 @@
 # SpoilerShield
-AI-powered browser extension for intelligent spoiler protection.
+
+**Enjoy the story. Not the spoilers.**
+
+SpoilerShield is an AI-powered spoiler protection system that helps users browse online discussions without accidentally encountering spoilers for movies and TV shows.
+
+It combines a React dashboard, a Chrome browser extension, a FastAPI backend, and Google's Gemini AI to analyse online content based on the user's exact viewing progress.
+
+## Features
+
+- **Personalised Watchlist:** Add movies and TV shows and specify the latest season and episode watched.
+- **AI-Powered Classification:** Uses Google Gemini to classify content into three categories:
+  - **SAFE:** Content does not reveal information beyond the user's watched progress.
+  - **POTENTIAL SPOILER:** Content may contain spoilers or its chronology is uncertain.
+  - **MAJOR SPOILER:** Content reveals significant plot developments beyond the user's watched progress.
+- **Real-Time Reddit Protection:** Automatically detects and analyses relevant Reddit posts and comments.
+- **Automatic Content Blurring:** Protects content while it is being analysed.
+- **User-Controlled Revealing:** Allows users to review potential spoilers and explicitly reveal hidden major spoilers.
+- **Fail-Closed Protection:** Uncertain content remains protected if AI analysis fails or the backend is unavailable.
+- **Dynamic Content Detection:** Detects changes to Reddit content and prevents outdated analysis results from being applied.
+- **Analysis Queue and Batching:** Uses request queuing, batching, caching and rate limiting to manage AI requests efficiently.
+- **Activity Tracking:** Records analysis activity and provides statistics through the dashboard.
+
+## How It Works
+
+1. Users add their favourite movies and TV shows to the dashboard's Watchlist.
+2. They specify the latest season and episode they have watched.
+3. The Chrome extension detects relevant posts and comments while browsing Reddit.
+4. Detected content is initially blurred and sent to the FastAPI backend.
+5. The backend uses Google Gemini to analyse the content against the user's viewing progress.
+6. The extension applies the appropriate protection based on the classification.
+7. Users can monitor statistics and review detection history through the dashboard.
+
+## System Architecture
+
+```text
+             React Dashboard
+                    |
+                    | 
+                    v
+              FastAPI Backend
+               /          \
+              /            \
+             v              v
+       SQLite Database   Google Gemini API
+              ^
+              |
+              |
+       Chrome Extension
+              |
+              v
+            Reddit
+```
+
+The dashboard and Chrome extension communicate with the same backend. The backend manages viewing settings, AI analysis, caching, rate limiting and activity statistics.
+
+## Technology Stack
+
+| Component | Technologies |
+|---|---|
+| Frontend | React, Vite, JavaScript, Tailwind CSS |
+| Backend | Python, FastAPI, Pydantic |
+| Database | SQLite |
+| AI | Google Gemini API |
+| Browser Extension | Chrome Extension APIs, JavaScript, HTML, CSS |
+| Version Control | Git, GitHub |
+
+## Project Structure
+
+```text
+SpoilerShield/
+│
+├── apps/
+│   └── extension/       # Chrome extension
+│
+├── backend/             # FastAPI backend and AI analysis
+│
+├── dashboard/           # React dashboard
+│
+├── data/                # Project reference data
+│
+├── docs/                # Project documentation
+│
+├── .gitignore
+└── README.md
+```
+
+## Installation and Setup
+
+### Prerequisites
+
+Make sure you have the following installed:
+
+- Python 3.10 or later
+- Node.js and npm
+- Google Chrome
+- Git
+- Google Gemini API key
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/Bihan07/SpoilerShield.git
+cd SpoilerShield
+```
+
+### 2. Set Up the Backend
+
+Open a terminal:
+
+```bash
+cd backend
+```
+
+Create and activate a virtual environment.
+
+**Windows PowerShell:**
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+Install the dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+Configure the environment variables using the provided `.env.example` file. Add your Gemini API key to the backend `.env` file.
+
+Start the backend:
+
+```bash
+python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+
+The backend will be available at:
+
+`http://127.0.0.1:8000`
+
+### 3. Set Up the Dashboard
+
+Open a separate terminal:
+
+```bash
+cd dashboard
+npm install
+```
+
+Configure the dashboard environment variables:
+
+```env
+VITE_USE_MOCK_API=false
+VITE_API_BASE_URL=http://localhost:8000
+```
+
+Start the dashboard:
+
+```bash
+npm run dev
+```
+
+Open the local URL displayed in the terminal.
+
+### 4. Load the Chrome Extension
+
+1. Open Google Chrome.
+2. Navigate to `chrome://extensions/`.
+3. Enable **Developer mode**.
+4. Click **Load unpacked**.
+5. Select the `apps/extension` folder inside the SpoilerShield project.
+6. Ensure the backend is running.
+7. Open Reddit and test the spoiler protection.
+
+## API Endpoints
+
+The FastAPI backend provides endpoints for communication between the dashboard, extension and backend.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/settings` | Retrieve protection settings |
+| POST | `/settings` | Update protected shows and viewing progress |
+| POST | `/analyze` | Analyse individual content |
+| POST | `/analyze/batch` | Analyse multiple content items |
+| GET | `/activity` | Retrieve activity history |
+| GET | `/stats` | Retrieve dashboard statistics |
+
+## Important Notes
+
+- A valid Google Gemini API key is required for AI-powered classification.
+- Keep API keys and other secrets in local environment files. Never commit them to GitHub.
+- If AI analysis cannot confidently establish that content is safe, SpoilerShield uses a fail-closed approach and keeps the content protected.
+- The current browser extension focuses on Reddit posts and comments.
+
+## Future Scope
+
+- Extend spoiler protection to YouTube comments and X.
+- Introduce multilingual spoiler classification.
+- Improve detection of indirect and subtle spoilers.
+- Add custom spoiler sensitivity and protection rules.
+- Expand support to additional browsers and mobile platforms.
+
+## Team
+
+Developed as a collaborative hackathon project.
+
+---
+
+**SpoilerShield — Enjoy the story. Not the spoilers.**
