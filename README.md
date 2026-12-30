@@ -33,26 +33,43 @@ It combines a React dashboard, a Chrome browser extension, a FastAPI backend, an
 
 ## System Architecture
 
-```text
-             React Dashboard
-                    |
-                    | 
-                    v
-              FastAPI Backend
-               /          \
-              /            \
-             v              v
-       SQLite Database   Google Gemini API
-              ^
-              |
-              |
-       Chrome Extension
-              |
-              v
-            Reddit
+
+```mermaid
+flowchart TB
+    subgraph CLIENTS[" "]
+        direction LR
+        DASH["React Dashboard<br/>React · Vite · Tailwind CSS"]
+        EXT["Chrome Extension<br/>JavaScript · Manifest V3"]
+    end
+
+    API["FastAPI Backend<br/>Settings · Analysis · Queue · Cache"]
+
+    subgraph SERVICES[" "]
+        direction LR
+        DB[("SQLite Database<br/>Activity · Statistics")]
+        AI["Google Gemini API<br/>AI Classification"]
+    end
+
+    DASH -->|"Settings & Viewing Progress"| API
+    EXT -->|"Analysis Requests & Results"| API
+
+    API -->|"Store & Retrieve Activity"| DB
+    API <-->|"Classification Requests & Results"| AI
+
+    classDef component fill:#1b1b1f,stroke:#a1a1aa,color:#f4f4f5,stroke-width:1.5px
+    classDef backend fill:#252529,stroke:#d4d4d8,color:#ffffff,stroke-width:2px
+
+    class DASH,EXT,DB,AI component
+    class API backend
+
+    style CLIENTS fill:transparent,stroke:transparent
+    style SERVICES fill:transparent,stroke:transparent
+
+    linkStyle default stroke:#a1a1aa,stroke-width:1.5px,color:#d4d4d8
 ```
 
-The dashboard and Chrome extension communicate with the same backend. The backend manages viewing settings, AI analysis, caching, rate limiting and activity statistics.
+Both clients share one backend, so dashboard settings determine what the extension protects against.
+
 
 ## Technology Stack
 
@@ -203,7 +220,8 @@ The FastAPI backend provides endpoints for communication between the dashboard, 
 
 ## Team
 
-Developed as a collaborative hackathon project.
+- Bihan Chatterjee
+- Shanaya Bali
 
 ---
 
