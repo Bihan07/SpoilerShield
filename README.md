@@ -1,157 +1,199 @@
 # SpoilerShield
 
-**Enjoy the story. Not the spoilers.**
+### Enjoy the story. Not the spoilers.
 
-SpoilerShield is an AI-powered spoiler protection system that helps users browse online discussions without accidentally encountering spoilers for movies and TV shows.
+**An AI-powered spoiler protection system that lets you browse online discussions without ruining your favourite movies and TV shows.**
 
-It combines a React dashboard, a Chrome browser extension, a FastAPI backend, and Google's Gemini AI to analyse online content based on the user's exact viewing progress.
+[Live Dashboard](https://spoiler-shield-silk.vercel.app/) · [GitHub Repository](https://github.com/Bihan07/SpoilerShield) · [Backend Health](https://spoilershield-backend.onrender.com/health)
 
-## Features
+---
+
+## 1. Overview
+
+Have you ever encountered a major plot twist while browsing Reddit before watching the episode yourself?
+
+SpoilerShield aims to solve this problem.
+
+SpoilerShield is an AI-powered spoiler protection platform that analyses online content against a user's exact movie or TV show viewing progress. It combines a web dashboard, a Chrome extension, a FastAPI backend, Google Gemini AI, and persistent database storage to identify and protect users from potential spoilers.
+
+Users maintain a personalised watchlist, while the Chrome extension automatically detects and analyses Reddit posts and comments. Content is initially hidden while being analysed and is displayed or kept protected according to its spoiler classification.
+
+Each user receives an independent anonymous session, allowing multiple users to use SpoilerShield without sharing their watchlists or detection history.
+
+## 2. Key Features
 
 - **Personalised Watchlist:** Add movies and TV shows and specify the latest season and episode watched.
-- **AI-Powered Classification:** Uses Google Gemini to classify content into three categories:
-  - **SAFE:** Content does not reveal information beyond the user's watched progress.
-  - **POTENTIAL SPOILER:** Content may contain spoilers or its chronology is uncertain.
-  - **MAJOR SPOILER:** Content reveals significant plot developments beyond the user's watched progress.
-- **Real-Time Reddit Protection:** Automatically detects and analyses relevant Reddit posts and comments.
-- **Automatic Content Blurring:** Protects content while it is being analysed.
-- **User-Controlled Revealing:** Allows users to review potential spoilers and explicitly reveal hidden major spoilers.
-- **Fail-Closed Protection:** Uncertain content remains protected if AI analysis fails or the backend is unavailable.
-- **Dynamic Content Detection:** Detects changes to Reddit content and prevents outdated analysis results from being applied.
-- **Analysis Queue and Batching:** Uses request queuing, batching, caching and rate limiting to manage AI requests efficiently.
-- **Activity Tracking:** Records analysis activity and provides statistics through the dashboard.
+- **AI-Powered Spoiler Detection:** Uses Google Gemini to analyse content against individual viewing progress.
+- **Three-Level Classification:**
+  - SAFE – Content can be displayed.
+  - POTENTIAL_SPOILER – Content may contain spoilers and can be reviewed.
+  - MAJOR_SPOILER – Significant potential spoilers remain hidden until explicitly revealed.
+- **Automatic Content Blurring:** Hides detected content while analysis is taking place.
+- **Reddit Integration:** Detects and analyses Reddit posts and comments while browsing.
+- **Independent User Accounts:** Automatically creates separate anonymous sessions for users.
+- **Secure Extension Pairing:** Connects browser extensions to individual dashboard accounts using temporary, one-time pairing codes.
+- **Persistent Activity History:** Stores detection history and statistics in PostgreSQL in production.
+- **Fail-Closed Protection:** Uncertain results remain protected if AI analysis fails or times out.
+- **Dynamic Content Detection:** Handles newly loaded or changed content without applying outdated analysis results.
+- **Analysis Optimisation:** Uses queuing, batching, caching, and rate limiting to manage AI requests efficiently.
 
-## How It Works
+## 3. How It Works
 
-1. Users add their favourite movies and TV shows to the dashboard's Watchlist.
-2. They specify the latest season and episode they have watched.
-3. The Chrome extension detects relevant posts and comments while browsing Reddit.
-4. Detected content is initially blurred and sent to the FastAPI backend.
-5. The backend uses Google Gemini to analyse the content against the user's viewing progress.
-6. The extension applies the appropriate protection based on the classification.
-7. Users can monitor statistics and review detection history through the dashboard.
+1. A user opens the SpoilerShield dashboard.
+2. The application creates an independent anonymous user session.
+3. The user adds protected shows and updates their latest watched episode.
+4. The user generates a temporary extension pairing code.
+5. The Chrome extension is paired with that user's dashboard account.
+6. When the user browses Reddit, the extension detects relevant posts and comments.
+7. Content is initially blurred and sent to the backend for analysis.
+8. The backend retrieves the user's protected shows and viewing progress.
+9. Google Gemini analyses the content and returns a classification.
+10. The extension applies the appropriate protection.
+11. Detection activity and statistics are saved for that user.
 
-## System Architecture
+## 4. Spoiler Classification
 
+| Classification | Behaviour |
+|---|---|
+| SAFE | Content is displayed normally. |
+| POTENTIAL_SPOILER | Content is flagged for user review. |
+| MAJOR_SPOILER | Content remains hidden until the user chooses to reveal it. |
+
+SpoilerShield follows a fail-closed approach: when the system cannot confidently establish that content is safe, it avoids exposing potentially harmful content.
+
+## 5. System Architecture
 
 ```mermaid
-flowchart TB
-    subgraph CLIENTS[" "]
-        direction LR
-        DASH["React Dashboard<br/>React · Vite · Tailwind CSS"]
-        EXT["Chrome Extension<br/>JavaScript · Manifest V3"]
+flowchart TD
+    USER["User"]
+
+    subgraph CLIENT["Client Applications"]
+        DASH["React Dashboard"]
+        EXT["Chrome Extension"]
     end
 
-    API["FastAPI Backend<br/>Settings · Analysis · Queue · Cache"]
+    AUTH["Supabase Anonymous Authentication"]
 
-    subgraph SERVICES[" "]
-        direction LR
-        DB[("SQLite local dev · PostgreSQL deployed<br/>Activity · Statistics")]
-        AI["Google Gemini API<br/>AI Classification"]
+    API["FastAPI Backend"]
+
+    subgraph SERVICES["Backend Services"]
+        CLASSIFIER["Gemini Classification"]
+        PAIRING["Extension Pairing"]
+        STORAGE["User-Based Storage"]
     end
 
-    DASH -->|"Settings & Viewing Progress"| API
-    EXT -->|"Analysis Requests & Results"| API
+    DB[("Supabase PostgreSQL")]
 
-    API -->|"Store & Retrieve Activity"| DB
-    API <-->|"Classification Requests & Results"| AI
+    USER --> DASH
+    DASH --> AUTH
+    AUTH --> API
 
-    classDef component fill:#1b1b1f,stroke:#a1a1aa,color:#f4f4f5,stroke-width:1.5px
-    classDef backend fill:#252529,stroke:#d4d4d8,color:#ffffff,stroke-width:2px
+    DASH -->|"Watchlist and Progress"| API
+    EXT -->|"Pairing and Analysis"| API
 
-    class DASH,EXT,DB,AI component
-    class API backend
+    API --> PAIRING
+    API --> CLASSIFIER
+    API --> STORAGE
 
-    style CLIENTS fill:transparent,stroke:transparent
-    style SERVICES fill:transparent,stroke:transparent
-
-    linkStyle default stroke:#a1a1aa,stroke-width:1.5px,color:#d4d4d8
+    STORAGE --> DB
+    CLASSIFIER -->|"Classification Result"| API
+    API -->|"Protection Decision"| EXT
 ```
 
-Both clients share one backend, so dashboard settings determine what the extension protects against.
+The dashboard and extension communicate through a shared FastAPI backend. Supabase anonymous authentication identifies users, while user-specific storage keeps watchlists, activity, and extension credentials separate.
 
-
-## Technology Stack
+## 6. Technology Stack
 
 | Component | Technologies |
 |---|---|
-| Frontend | React, Vite, JavaScript, Tailwind CSS |
+| Dashboard | React, Vite, JavaScript, Tailwind CSS |
 | Backend | Python, FastAPI, Pydantic |
-| Database | SQLite for local development; PostgreSQL for deployed judge accounts |
-| AI | Google Gemini API |
+| AI Classification | Google Gemini API |
+| Authentication | Supabase Anonymous Authentication |
+| Production Database | PostgreSQL |
+| Local Development Storage | SQLite and JSON |
 | Browser Extension | Chrome Extension APIs, JavaScript, HTML, CSS |
-| Version Control | Git, GitHub |
+| Deployment | Vercel, Render, Supabase |
+| Version Control | Git and GitHub |
 
-## Project Structure
+## 7. Live Deployment
 
-```text
-SpoilerShield/
-│
-├── apps/
-│   └── extension/       # Chrome extension
-│
-├── backend/             # FastAPI backend and AI analysis
-│
-├── dashboard/           # React dashboard
-│
-├── data/                # Project reference data
-│
-├── docs/                # Project documentation
-│
-├── .gitignore
-└── README.md
-```
+| Component | URL |
+|---|---|
+| Web Dashboard | https://spoiler-shield-silk.vercel.app/ |
+| Backend API | https://spoilershield-backend.onrender.com |
+| Backend Health Check | https://spoilershield-backend.onrender.com/health |
 
-## Installation and Setup
+The dashboard is deployed on Vercel, the FastAPI backend on Render, and PostgreSQL is used for persistent production storage.
+
+**Note:** The backend is hosted on a free-tier service and may take a little time to respond after an idle period.
+
+## 8. Getting Started Locally
 
 ### Prerequisites
-
-Make sure you have the following installed:
 
 - Python 3.10 or later
 - Node.js and npm
 - Google Chrome
 - Git
 - Google Gemini API key
+- Supabase project
 
-### 1. Clone the Repository
+### Step 1: Clone the Repository
 
 ```bash
 git clone https://github.com/Bihan07/SpoilerShield.git
 cd SpoilerShield
 ```
 
-### 2. Set Up the Backend
-
-Open a terminal:
+### Step 2: Configure the Backend
 
 ```bash
 cd backend
+python -m venv .venv
 ```
 
-Create and activate a virtual environment.
-
-**Windows PowerShell:**
+Activate the virtual environment on Windows PowerShell:
 
 ```powershell
-python -m venv .venv
 .venv\Scripts\Activate.ps1
 ```
 
-Install the dependencies:
+Install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Configure the environment variables using the provided `.env.example` file. Add your Gemini API key to the backend `.env` file.
+Create a `.env` file inside the `backend` folder using `.env.example` as a template.
 
-Local development continues to use `backend/state/settings.json` and
-`backend/state/activity.sqlite3`. For deployed accounts, configure the backend
-environment with `APP_ENV=production`, `STORAGE_BACKEND=postgres`, and a
-backend-only `DATABASE_URL`. The PostgreSQL schema is initialized idempotently
-at startup. New users start with empty settings and activity; local SQLite and
-JSON data are not imported.
+Configure the required variables:
+
+```env
+CLASSIFIER_MODE=gemini
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-2.5-flash
+GEMINI_TIMEOUT_SECONDS=15
+GEMINI_MAX_CALLS_PER_MINUTE=30
+GEMINI_CACHE_TTL_SECONDS=3600
+
+APP_ENV=development
+STORAGE_BACKEND=sqlite
+
+SUPABASE_URL=https://your-project-ref.supabase.co
+```
+
+For local development, SQLite and JSON storage are used.
+
+For production PostgreSQL deployment, configure:
+
+```env
+APP_ENV=production
+STORAGE_BACKEND=postgres
+DATABASE_URL=your_postgresql_connection_string
+```
+
+Keep database credentials and API keys private. Never commit your `.env` file.
 
 Start the backend:
 
@@ -159,29 +201,34 @@ Start the backend:
 python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The backend will be available at:
+Backend address:
 
 `http://127.0.0.1:8000`
 
-### 3. Set Up the Dashboard
+Health check:
 
-Open a separate terminal:
+`http://127.0.0.1:8000/health`
+
+### Step 3: Configure the Dashboard
+
+Open another terminal:
 
 ```bash
 cd dashboard
 npm install
 ```
 
-Configure the dashboard environment variables:
+Create a `.env` file inside the `dashboard` folder:
 
 ```env
-VITE_USE_MOCK_API=false
 VITE_API_BASE_URL=http://localhost:8000
+VITE_USE_MOCK_API=false
+
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
 ```
 
-Production builds always use the authenticated API rather than mock data. Set
-`VITE_API_BASE_URL` to the deployed FastAPI URL in the production build
-environment.
+Use your own Supabase project URL and publishable key.
 
 Start the dashboard:
 
@@ -189,59 +236,116 @@ Start the dashboard:
 npm run dev
 ```
 
-Open the local URL displayed in the terminal.
+Open the local URL shown in the terminal, usually:
 
-### 4. Load the Chrome Extension
+`http://localhost:5173`
+
+### Step 4: Load the Chrome Extension
 
 1. Open Google Chrome.
 2. Navigate to `chrome://extensions/`.
 3. Enable **Developer mode**.
-4. Click **Load unpacked**.
-5. Select the `apps/extension` folder inside the SpoilerShield project.
-6. Ensure the backend is running.
-7. In the dashboard's **Connect Chrome extension** section, generate a pairing
-   code and enter it in the extension popup.
-8. Open Reddit and test the spoiler protection.
+4. Select **Load unpacked**.
+5. Choose the `apps/extension` folder from the cloned repository.
+6. Open the dashboard and locate the extension connection section.
+7. Generate a pairing code.
+8. Open the SpoilerShield extension popup.
+9. Enter the pairing code to connect the extension.
+10. Open Reddit and test spoiler protection.
 
-For deployment, set `API_BASE_URL` in `apps/extension/background.js` to the
-deployed FastAPI URL and add that API origin to `host_permissions` in
-`apps/extension/manifest.json`. Keep the permission limited to the exact API
-origin, then reload and redistribute the extension.
+**Local development note:** The committed extension is configured for the deployed backend. To test against a locally running backend, update the API base URL in `apps/extension/background.js` and its corresponding host permission in `apps/extension/manifest.json` to use your local API origin. Reload the extension after making the changes.
 
-## API Endpoints
+## 9. Independent User Sessions
 
-The FastAPI backend provides endpoints for communication between the dashboard, extension and backend.
+SpoilerShield uses Supabase anonymous authentication to provide independent user sessions without requiring users to register with an email address or password.
 
-| Method | Endpoint | Purpose |
+Each user receives their own identity and isolated application data.
+
+This includes:
+
+- Protected shows and viewing progress.
+- Detection activity and statistics.
+- Paired browser extension credentials.
+
+Extension pairing uses temporary, single-use codes that expire after five minutes.
+
+This design allows multiple judges or users to evaluate the application independently.
+
+## 10. API Endpoints
+
+The FastAPI backend exposes the following endpoints:
+
+| Method | Endpoint | Description |
 |---|---|---|
-| GET | `/settings` | Retrieve protection settings |
-| POST | `/settings` | Update protected shows and viewing progress |
+| GET | `/health` | Check backend availability |
+| GET | `/settings` | Retrieve protected shows and viewing progress |
+| POST | `/settings` | Update user settings |
 | POST | `/analyze` | Analyse individual content |
 | POST | `/analyze/batch` | Analyse multiple content items |
-| GET | `/activity` | Retrieve activity history |
-| GET | `/stats` | Retrieve dashboard statistics |
-| POST | `/extension/pairing-codes` | Generate an authenticated, temporary extension pairing code |
-| POST | `/extension/pair` | Exchange a one-time pairing code for an extension credential |
-| GET | `/extension/devices` | List the authenticated user's paired extensions |
-| DELETE | `/extension/devices/{device_id}` | Revoke one of the authenticated user's extensions |
+| GET | `/activity` | Retrieve detection history |
+| GET | `/stats` | Retrieve activity statistics |
+| POST | `/extension/pairing-codes` | Generate a temporary pairing code |
+| POST | `/extension/pair` | Pair an extension using a one-time code |
+| GET | `/extension/devices` | List paired extensions |
+| DELETE | `/extension/devices/{device_id}` | Revoke a paired extension |
 
-## Important Notes
+Authenticated endpoints require the appropriate user access token.
 
-- A valid Google Gemini API key is required for AI-powered classification.
-- Keep API keys and other secrets in local environment files. Never commit them to GitHub.
-- Extension pairing codes expire after five minutes and are single-use. Generate a separate code for each extension installation.
-- If AI analysis cannot confidently establish that content is safe, SpoilerShield uses a fail-closed approach and keeps the content protected.
-- The current browser extension focuses on Reddit posts and comments.
+## 11. Project Structure
 
-## Future Scope
+```text
+SpoilerShield/
+|
+|-- apps/
+|   |-- extension/
+|       |-- background.js
+|       |-- content.js
+|       |-- manifest.json
+|       |-- popup/
+|
+|-- backend/
+|   |-- main.py
+|   |-- auth.py
+|   |-- schemas.py
+|   |-- routes/
+|   |-- services/
+|   |-- tests/
+|   |-- .env.example
+|
+|-- dashboard/
+|   |-- src/
+|   |-- public/
+|   |-- package.json
+|   |-- .env.example
+|
+|-- data/
+|-- docs/
+|-- .gitignore
+|-- README.md
+```
 
-- Extend spoiler protection to YouTube comments and X.
-- Introduce multilingual spoiler classification.
-- Improve detection of indirect and subtle spoilers.
-- Add custom spoiler sensitivity and protection rules.
-- Expand support to additional browsers and mobile platforms.
+## 12. Security and Reliability
 
-## Team
+- API keys and database credentials are kept in backend environment variables.
+- The Gemini API key is never placed in the browser extension or dashboard.
+- Dashboard API requests use authenticated user sessions.
+- User data is isolated using authenticated user identities.
+- Extension pairing codes are temporary and single-use.
+- Extension permissions are restricted to the required API origin and supported websites.
+- Uncertain AI classifications fail closed to protect users from accidental spoilers.
+
+## 13. Future Scope
+
+- Expand protection to YouTube comments and X.
+- Add support for additional streaming and discussion platforms.
+- Improve detection of indirect, subtle, and context-dependent spoilers.
+- Introduce multilingual spoiler detection.
+- Add custom spoiler sensitivity settings.
+- Expand browser compatibility.
+
+## 14. Team
+
+**SpoilerShield Team**
 
 - Bihan Chatterjee
 - Shanaya Bali
