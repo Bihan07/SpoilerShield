@@ -4,7 +4,64 @@
 
 **An AI-powered spoiler protection system that lets you browse online discussions without ruining your favourite movies and TV shows.**
 
-[Live Dashboard](https://spoiler-shield-silk.vercel.app/) · [GitHub Repository](https://github.com/Bihan07/SpoilerShield) · [Backend Health](https://spoilershield-backend.onrender.com/health)
+[Live Dashboard](https://spoiler-shield-silk.vercel.app/) · [Backend Health](https://spoilershield-backend.onrender.com/health)
+
+---
+
+## Getting Started
+
+Follow these steps to test SpoilerShield.
+
+### Step 1: Open the Live Dashboard
+
+Visit the [SpoilerShield Dashboard](https://spoiler-shield-silk.vercel.app/).
+
+- The application automatically creates an anonymous user session.
+- No email or password registration is required.
+- Add the movies or TV shows you want to protect.
+- Enter the latest season and episode you have watched.
+- Your watchlist and viewing progress will be saved to your individual account.
+
+### Step 2: Download the Chrome Extension
+
+1. Open the [SpoilerShield GitHub Repository](https://github.com/Bihan07/SpoilerShield).
+2. Click the green **Code** button.
+3. Select **Download ZIP**.
+4. Extract the downloaded ZIP file to a location on your computer.
+
+### Step 3: Install the Extension
+
+1. Open Google Chrome.
+2. Navigate to `chrome://extensions/`.
+3. Enable **Developer mode** using the toggle in the top-right corner.
+4. Click **Load unpacked**.
+5. Navigate to the extracted SpoilerShield project folder.
+6. Select the `apps/extension` folder.
+7. The SpoilerShield extension should now appear in your installed extensions.
+
+### Step 4: Connect Your Dashboard and Extension
+
+1. Return to the SpoilerShield dashboard.
+2. Locate the extension connection section.
+3. Click the option to generate a pairing code.
+4. Click the SpoilerShield extension icon in Chrome.
+5. Enter the pairing code in the extension popup.
+6. Complete the pairing process.
+
+**Note:** Pairing codes are temporary, single-use codes that expire after five minutes.
+
+### Step 5: Test Spoiler Protection
+
+1. Open [Reddit](https://www.reddit.com/) in Google Chrome.
+2. Browse posts and comments as you normally would.
+3. SpoilerShield automatically detects relevant content and initially hides it while AI analysis takes place.
+4. SAFE content becomes visible.
+5. POTENTIAL_SPOILER content is flagged for review.
+6. MAJOR_SPOILER content remains hidden until you explicitly reveal it.
+
+You can also pause or resume spoiler protection using the extension popup.
+
+**Important deployment note:** The backend is hosted on Render's free tier and may become inactive after a period without requests. Opening the dashboard automatically sends a request to wake it up. The first load may therefore take a little longer. Please allow the backend time to start before testing the extension.
 
 ---
 
@@ -120,13 +177,11 @@ The dashboard and extension communicate through a shared FastAPI backend. Supaba
 
 | Component | URL |
 |---|---|
-| Web Dashboard | https://spoiler-shield-silk.vercel.app/ |
-| Backend API | https://spoilershield-backend.onrender.com |
-| Backend Health Check | https://spoilershield-backend.onrender.com/health |
+| Web Dashboard | [https://spoiler-shield-silk.vercel.app/](https://spoiler-shield-silk.vercel.app/) |
+| Backend API | [https://spoilershield-backend.onrender.com](https://spoilershield-backend.onrender.com) |
+| Backend Health Check | [https://spoilershield-backend.onrender.com/health](https://spoilershield-backend.onrender.com/health) |
 
 The dashboard is deployed on Vercel, the FastAPI backend on Render, and PostgreSQL is used for persistent production storage.
-
-**Note:** The backend is hosted on a free-tier service and may take a little time to respond after an idle period.
 
 ## 8. Getting Started Locally
 
