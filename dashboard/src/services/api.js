@@ -166,9 +166,9 @@ function extractFastApiErrorDetail(payload) {
   return ''
 }
 
-async function apiRequest(path, options = {}, expectedUserId) {
+async function apiRequest(path, options = {}, expectedUserId, timeoutMs = REQUEST_TIMEOUT_MS) {
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
 
   try {
     const headers = new Headers(options.headers)
@@ -261,7 +261,7 @@ export async function getHealth() {
     }
   }
 
-  const data = await apiRequest('/health')
+  const data = await apiRequest('/health', {}, undefined, 75000)
   return {
     status: 'connected',
     backendConnected: true,

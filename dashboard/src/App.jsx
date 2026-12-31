@@ -66,15 +66,25 @@ function App() {
   const checkBackendHealth = useCallback(async () => {
     if (isMockMode) {
       setBackendStatus('mock')
-      return
+      return true
     }
+
     setBackendStatus('checking')
-    try {
-      await getHealth()
-      setBackendStatus('connected')
-    } catch {
-      setBackendStatus('unavailable')
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await getHealth()
+        setBackendStatus('connected')
+        return true
+      } catch {
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 5000))
+        }
+      }
     }
+
+    setBackendStatus('unavailable')
+    return false
   }, [])
 
   useEffect(() => {
@@ -85,37 +95,33 @@ function App() {
     let isMounted = true
 
     async function loadInitialShellState() {
+      const connected = await checkBackendHealth()
+
+      if (!isMounted || !connected) return
+
       try {
-        const [healthResult, settingsResult] = await Promise.allSettled([
-          getHealth(),
-          getSettings(userId),
-        ])
+        const settings = await getSettings(userId)
 
-        if (!isMounted) return
-
-        if (isMockMode) {
-          setBackendStatus('mock')
-        } else if (healthResult.status === 'fulfilled') {
-          setBackendStatus('connected')
-        } else {
-          setBackendStatus('unavailable')
+        if (isMounted) {
+          syncShowsSummary(settings)
         }
-
-        if (settingsResult.status === 'fulfilled') {
-          syncShowsSummary(settingsResult.value)
-        }
-      } catch {
-        if (isMounted && !isMockMode) {
-          setBackendStatus('unavailable')
-        }
+      } catch (error) {
+        console.error('Could not load initial settings:', error)
       }
     }
 
     loadInitialShellState()
+
     return () => {
       isMounted = false
     }
-  }, [authError, isAuthLoading, syncShowsSummary, userId])
+  }, [
+    authError,
+    isAuthLoading,
+    userId,
+    checkBackendHealth,
+    syncShowsSummary,
+  ])
 
   const ActivePage = SECTION_PAGES[activeSection] ?? Overview
   const dashboardContent = isAuthLoading ? (
