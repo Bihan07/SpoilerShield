@@ -50,6 +50,38 @@
       </button>
     </section>
 
+    <section class="card pairing-card" aria-labelledby="pairingHeading">
+      <div class="card-heading">
+        <svg class="heading-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5V10Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M12 14v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <h2 id="pairingHeading" class="card-title">Dashboard connection</h2>
+      </div>
+      <p id="pairingMessage" class="pairing-message">
+        Connect to Dashboard to sync your protected shows and viewing progress.
+      </p>
+      <label id="pairingCodeLabel" class="pairing-label" for="pairingCodeInput">
+        Temporary pairing code
+      </label>
+      <input
+        id="pairingCodeInput"
+        class="pairing-input"
+        type="text"
+        inputmode="text"
+        autocomplete="one-time-code"
+        autocapitalize="characters"
+        maxlength="24"
+        placeholder="Enter code from dashboard"
+      >
+      <button id="pairBtn" class="pair-btn" type="button">
+        Connect to Dashboard
+      </button>
+      <button id="disconnectBtn" class="disconnect-btn" type="button" hidden>
+        Disconnect
+      </button>
+    </section>
+
     <section class="card shows-card" aria-labelledby="showsHeading">
       <div class="shows-header">
         <div class="card-heading">

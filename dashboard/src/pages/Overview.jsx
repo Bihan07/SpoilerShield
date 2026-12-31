@@ -17,8 +17,8 @@ import {
 import StatCard from '../components/StatCard'
 import ClassificationBadge from '../components/ClassificationBadge'
 import ActivityChart from '../components/ActivityChart'
+import ExtensionConnection from '../components/ExtensionConnection'
 import { getActivity, getSettings, getStats, isMockMode } from '../services/api'
-import { getLocalPreferences } from '../services/preferences'
 
 function formatTimestamp(isoString) {
   const date = new Date(isoString)
@@ -38,11 +38,10 @@ const TIMELINE_DOT_COLORS = {
   'Major Spoiler': 'bg-rose-400 ring-rose-400/20',
 }
 
-function Overview({ onNavigate, onShowsSync }) {
+function Overview({ onNavigate, onShowsSync, preferences, userId }) {
   const [protectedShows, setProtectedShows] = useState([])
   const [activity, setActivity] = useState([])
   const [stats, setStats] = useState(null)
-  const [preferences] = useState(() => getLocalPreferences())
   const [isLoading, setIsLoading] = useState(true)
   const [isStatsLoading, setIsStatsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -52,7 +51,7 @@ function Overview({ onNavigate, onShowsSync }) {
     try {
       setIsStatsLoading(true)
       setStatsError('')
-      const statsData = await getStats()
+      const statsData = await getStats(userId)
       if (isCancelled()) return
       setStats(statsData)
     } catch (err) {
@@ -64,7 +63,7 @@ function Overview({ onNavigate, onShowsSync }) {
         setIsStatsLoading(false)
       }
     }
-  }, [])
+  }, [userId])
 
   const loadOverviewData = useCallback(
     async (isCancelled = () => false) => {
@@ -72,8 +71,8 @@ function Overview({ onNavigate, onShowsSync }) {
         setIsLoading(true)
         setError('')
         const [settingsData, activityData] = await Promise.all([
-          getSettings(),
-          getActivity({ origin: 'reddit' }),
+          getSettings(userId),
+          getActivity({ origin: 'reddit', userId }),
         ])
 
         if (isCancelled()) return
@@ -96,7 +95,7 @@ function Overview({ onNavigate, onShowsSync }) {
         }
       }
     },
-    [onShowsSync],
+    [onShowsSync, userId],
   )
 
   useEffect(() => {
@@ -382,6 +381,7 @@ function Overview({ onNavigate, onShowsSync }) {
           </ul>
         )}
       </section>
+      <ExtensionConnection userId={userId} />
     </div>
   )
 }

@@ -2,6 +2,7 @@
   "manifest_version": 3,
   "name": "SpoilerShield",
   "version": "0.6.0",
+  "minimum_chrome_version": "102",
   "description": "AI-powered spoiler protection for Reddit based on your viewing progress.",
   "icons": {
     "16": "icons/icon16.png",

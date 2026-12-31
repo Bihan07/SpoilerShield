@@ -7,7 +7,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import { useToast } from '../components/ToastProvider'
 import { getSettings, isMockMode, saveSettings } from '../services/api'
 
-function ProtectedShows({ onShowsSync }) {
+function ProtectedShows({ onShowsSync, userId }) {
   const [protectedShows, setProtectedShows] = useState([])
   const [hasLoaded, setHasLoaded] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
@@ -25,7 +25,7 @@ function ProtectedShows({ onShowsSync }) {
       try {
         setIsLoading(true)
         setError('')
-        const data = await getSettings()
+        const data = await getSettings(userId)
         if (isCancelled()) return
         const shows = Array.isArray(data?.protectedShows)
           ? data.protectedShows
@@ -42,7 +42,7 @@ function ProtectedShows({ onShowsSync }) {
         }
       }
     },
-    [onShowsSync],
+    [onShowsSync, userId],
   )
 
   useEffect(() => {
@@ -72,9 +72,10 @@ function ProtectedShows({ onShowsSync }) {
     setError('')
     try {
       // Full-replacement POST /settings payload strictly matching backend contract
-      const updated = await saveSettings({
-        protectedShows: [...protectedShows, newShow],
-      })
+      const updated = await saveSettings(
+        { protectedShows: [...protectedShows, newShow] },
+        userId,
+      )
       setProtectedShows(updated.protectedShows)
       onShowsSync?.(updated.protectedShows)
       setIsAddModalOpen(false)
@@ -93,7 +94,7 @@ function ProtectedShows({ onShowsSync }) {
       const nextShows = protectedShows.map((item) =>
         item.show === updatedShow.show ? updatedShow : item,
       )
-      const updated = await saveSettings({ protectedShows: nextShows })
+      const updated = await saveSettings({ protectedShows: nextShows }, userId)
       setProtectedShows(updated.protectedShows)
       onShowsSync?.(updated.protectedShows)
       setShowToEdit(null)
@@ -114,7 +115,7 @@ function ProtectedShows({ onShowsSync }) {
       const nextShows = protectedShows.filter(
         (item) => item.show !== showToRemove.show,
       )
-      const updated = await saveSettings({ protectedShows: nextShows })
+      const updated = await saveSettings({ protectedShows: nextShows }, userId)
       const removedName = showToRemove.show
       setProtectedShows(updated.protectedShows)
       onShowsSync?.(updated.protectedShows)

@@ -8,6 +8,12 @@
 
 const STORAGE_KEY = 'spoilershield_preferences_v1'
 
+function getUserStorageKey(userId) {
+  return typeof userId === 'string' && userId.trim()
+    ? `${STORAGE_KEY}:${userId}`
+    : null
+}
+
 export const DEFAULT_PREFERENCES = {
   protectionEnabled: true,
   sensitivity: 'medium', // 'low' | 'medium' | 'high'
@@ -46,9 +52,14 @@ export function normalizePreferences(raw) {
   }
 }
 
-export function getLocalPreferences() {
+export function getLocalPreferences(userId) {
+  const storageKey = getUserStorageKey(userId)
+  if (!storageKey) {
+    return { ...DEFAULT_PREFERENCES }
+  }
+
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY)
+    const stored = window.localStorage.getItem(storageKey)
     if (!stored) return { ...DEFAULT_PREFERENCES }
     const parsed = JSON.parse(stored)
     return normalizePreferences(parsed)
@@ -57,10 +68,15 @@ export function getLocalPreferences() {
   }
 }
 
-export function saveLocalPreferences(nextPreferences) {
+export function saveLocalPreferences(nextPreferences, userId) {
+  const storageKey = getUserStorageKey(userId)
+  if (!storageKey) {
+    throw new Error('Cannot save dashboard preferences without an authenticated user.')
+  }
+
   const normalized = normalizePreferences(nextPreferences)
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
+    window.localStorage.setItem(storageKey, JSON.stringify(normalized))
   } catch {
     // Ignore storage quota or private-mode errors and still return normalized prefs
   }

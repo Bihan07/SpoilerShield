@@ -1,6 +1,7 @@
 import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from uuid import UUID
 
 import pytest
 
@@ -16,6 +17,7 @@ from schemas import (
 from services import activity_store, storage
 
 SHOW = ProtectedShow(show="Stranger Things", season=3, episode=5)
+TEST_USER_ID = UUID("00000000-0000-4000-8000-000000000001")
 
 
 @pytest.fixture
@@ -248,8 +250,12 @@ def test_activity_route_can_filter_by_origin(isolated_activity_store):
         origin="detection_lab",
     )
 
-    reddit_entries = activity_route.get_activity(limit=50, origin="reddit")
-    lab_entries = activity_route.get_activity(limit=50, origin="detection_lab")
+    reddit_entries = activity_route.get_activity(
+        user_id=TEST_USER_ID, limit=50, origin="reddit"
+    )
+    lab_entries = activity_route.get_activity(
+        user_id=TEST_USER_ID, limit=50, origin="detection_lab"
+    )
 
     assert len(reddit_entries.activity) == 1
     assert reddit_entries.activity[0].origin == "reddit"
@@ -264,8 +270,9 @@ def test_activity_cursor_pages_preserve_newest_first_order_and_page_boundary(
     for item_id in item_ids:
         _record(item_id, "SAFE")
 
-    first_page = activity_route.get_activity(limit=20)
+    first_page = activity_route.get_activity(user_id=TEST_USER_ID, limit=20)
     second_page = activity_route.get_activity(
+        user_id=TEST_USER_ID,
         limit=20,
         cursor=first_page.nextCursor,
     )
@@ -292,8 +299,11 @@ def test_activity_cursor_applies_origin_filter_on_every_page(
     _record("t3_reddit_new", "SAFE")
     _record(None, "SAFE", origin="detection_lab")
 
-    first_page = activity_route.get_activity(limit=1, origin="reddit")
+    first_page = activity_route.get_activity(
+        user_id=TEST_USER_ID, limit=1, origin="reddit"
+    )
     second_page = activity_route.get_activity(
+        user_id=TEST_USER_ID,
         limit=1,
         origin="reddit",
         cursor=first_page.nextCursor,
@@ -326,24 +336,54 @@ def test_batch_route_records_each_reddit_item_once(isolated_activity_store, monk
             origin="reddit",
         ),
     ]
+    settings_users = []
+
+    def get_settings(user_id):
+        settings_users.append(user_id)
+        return SettingsPayload(protectedShows=[SHOW])
+
     monkeypatch.setattr(
         analyze_route.storage,
         "get_settings",
-        lambda: SettingsPayload(protectedShows=[SHOW]),
+        get_settings,
     )
+
+    recorded_users = []
+    original_record_activity = storage.record_activity
+
+    def record_activity(**activity):
+        recorded_users.append(activity["user_id"])
+        return original_record_activity(**activity)
+
+    monkeypatch.setattr(
+        analyze_route.storage,
+        "record_activity",
+        record_activity,
+    )
+
+    def classify_batch(batch_items, protected_shows):
+        assert batch_items == items
+        assert protected_shows == [SHOW]
+        return [
+            _result("SAFE"),
+            _result("POTENTIAL_SPOILER"),
+        ]
+
     monkeypatch.setattr(
         analyze_route.classifier,
         "classify_batch",
-        lambda *_args: [
-            _result("SAFE"),
-            _result("POTENTIAL_SPOILER"),
-        ],
+        classify_batch,
     )
 
-    response = analyze_route.analyze_batch(BatchAnalyzeRequest(items=items))
+    response = analyze_route.analyze_batch(
+        BatchAnalyzeRequest(items=items),
+        user_id=TEST_USER_ID,
+    )
     stats = storage.get_activity_stats()
 
     assert [result.id for result in response.results] == ["analysis-a", "analysis-b"]
+    assert settings_users == [TEST_USER_ID]
+    assert recorded_users == [TEST_USER_ID, TEST_USER_ID]
     assert stats.contentAnalysed == 2
     assert stats.spoilersDetected == 1
     activity_entries = storage.get_activity(limit=50)
@@ -475,7 +515,7 @@ def test_single_retryable_fallback_is_not_recorded_as_a_final_result(
     monkeypatch.setattr(
         analyze_route.storage,
         "get_settings",
-        lambda: SettingsPayload(protectedShows=[SHOW]),
+        lambda user_id: SettingsPayload(protectedShows=[SHOW]),
     )
     monkeypatch.setattr(
         analyze_route.classifier,
@@ -496,7 +536,8 @@ def test_single_retryable_fallback_is_not_recorded_as_a_final_result(
             show=SHOW.show,
             origin="reddit",
             redditItemId="t3_retryable",
-        )
+        ),
+        user_id=TEST_USER_ID,
     )
     activity = storage.get_activity(limit=50)
 
@@ -507,7 +548,41 @@ def test_single_retryable_fallback_is_not_recorded_as_a_final_result(
 def test_activity_stats_route_exposes_persistent_counts(isolated_activity_store):
     _record("t3_stats_route", "MAJOR_SPOILER")
 
-    response = activity_route.get_activity_stats()
+    response = activity_route.get_activity_stats(user_id=TEST_USER_ID)
 
     assert response.contentAnalysed == 1
     assert response.spoilersDetected == 1
+
+
+def test_local_sqlite_settings_keep_the_existing_shared_file_behavior(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("STORAGE_BACKEND", "sqlite")
+    monkeypatch.setattr(storage, "SETTINGS_FILE", tmp_path / "settings.json")
+    first_user = TEST_USER_ID
+    second_user = UUID("00000000-0000-4000-8000-000000000002")
+
+    assert storage.get_settings(user_id=first_user).protectedShows[0].show == (
+        "Stranger Things"
+    )
+    payload = SettingsPayload(protectedShows=[SHOW])
+    storage.save_settings(payload, user_id=first_user)
+
+    assert storage.get_settings(user_id=second_user) == payload
+
+
+def test_production_requires_an_explicit_postgres_backend(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("STORAGE_BACKEND", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="explicitly configured"):
+        storage.initialize_storage()
+
+    monkeypatch.setenv("STORAGE_BACKEND", "sqlite")
+    with pytest.raises(RuntimeError, match="must use STORAGE_BACKEND=postgres"):
+        storage.initialize_storage()
+
+    monkeypatch.setenv("STORAGE_BACKEND", "postgres")
+    with pytest.raises(RuntimeError, match="DATABASE_URL is required"):
+        storage.initialize_storage()

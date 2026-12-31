@@ -9,6 +9,11 @@ const showCount = document.getElementById("showCount");
 const showsList = document.getElementById("showsList");
 const refreshBtn = document.getElementById("refreshBtn");
 const errorMessage = document.getElementById("errorMessage");
+const pairingMessage = document.getElementById("pairingMessage");
+const pairingCodeInput = document.getElementById("pairingCodeInput");
+const pairingCodeLabel = document.getElementById("pairingCodeLabel");
+const pairBtn = document.getElementById("pairBtn");
+const disconnectBtn = document.getElementById("disconnectBtn");
 
 const SHOW_POSTER_FILES = Object.freeze({
   "attack on titan": "attack-on-titan.jpg",
@@ -45,6 +50,16 @@ function showError(message) {
 function clearError() {
   errorMessage.textContent = "";
   errorMessage.hidden = true;
+}
+
+function renderPairingState(connected) {
+  pairingCodeInput.hidden = connected;
+  pairingCodeLabel.hidden = connected;
+  pairBtn.hidden = connected;
+  disconnectBtn.hidden = !connected;
+  pairingMessage.textContent = connected
+    ? "Connected to your SpoilerShield dashboard account. Protected shows sync from this account."
+    : "Connect to Dashboard to sync your protected shows and viewing progress.";
 }
 
 function renderStatus(enabled) {
@@ -208,6 +223,9 @@ async function loadBackendStatus(forceRefresh = false) {
     });
 
     const authRequired = response?.authRequired === true;
+    if (authRequired) {
+      renderPairingState(false);
+    }
     const protectedShows =
       !authRequired && Array.isArray(response?.protectedShows)
         ? response.protectedShows
@@ -233,6 +251,81 @@ async function loadBackendStatus(forceRefresh = false) {
     refreshBtn.classList.remove("is-loading");
   }
 }
+
+async function loadPairingStatus() {
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: "GET_PAIRING_STATUS",
+    });
+    if (!response?.ok) {
+      showError(response?.error || "Could not read extension connection status.");
+      renderPairingState(false);
+      return;
+    }
+    renderPairingState(response.connected === true);
+  } catch (error) {
+    console.error("[SpoilerShield] Failed to load pairing status:", error);
+    renderPairingState(false);
+    showError("Extension background worker is unavailable.");
+  }
+}
+
+pairBtn.addEventListener("click", async () => {
+  const pairingCode = pairingCodeInput.value.trim();
+  if (!pairingCode) {
+    showError("Enter the temporary pairing code shown on your dashboard.");
+    pairingCodeInput.focus();
+    return;
+  }
+
+  clearError();
+  pairBtn.disabled = true;
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: "PAIR_EXTENSION",
+      pairingCode,
+    });
+    if (!response?.ok) {
+      showError(response?.error || "Could not connect this extension.");
+      return;
+    }
+
+    pairingCodeInput.value = "";
+    renderPairingState(true);
+    pairingMessage.textContent =
+      "Connected to your SpoilerShield dashboard account. Protected shows sync from this account.";
+    await loadBackendStatus(true);
+  } catch (error) {
+    console.error("[SpoilerShield] Extension pairing failed:", error);
+    showError(error.message || "Could not connect this extension.");
+  } finally {
+    pairBtn.disabled = false;
+  }
+});
+
+disconnectBtn.addEventListener("click", async () => {
+  disconnectBtn.disabled = true;
+  clearError();
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: "DISCONNECT_EXTENSION",
+    });
+    if (!response?.ok) {
+      showError(response?.error || "Could not disconnect this extension.");
+      return;
+    }
+    renderPairingState(false);
+    pairingMessage.textContent = response.revocationConfirmed
+      ? "Disconnected and revoked. This credential can no longer access your account."
+      : "Disconnected from this browser. Revoke this device from the dashboard if it is lost.";
+    await loadBackendStatus(true);
+  } catch (error) {
+    console.error("[SpoilerShield] Extension disconnect failed:", error);
+    showError(error.message || "Could not disconnect this extension.");
+  } finally {
+    disconnectBtn.disabled = false;
+  }
+});
 
 toggleBtn.addEventListener("click", async () => {
   try {
@@ -266,5 +359,6 @@ refreshBtn.addEventListener("click", () => {
 
 document.addEventListener("DOMContentLoaded", async () => {
   await loadStatus();
+  await loadPairingStatus();
   await loadBackendStatus(false);
 });

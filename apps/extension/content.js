@@ -1448,6 +1448,31 @@
     }
   });
 
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message?.type === "SPOILERSHIELD_PROTECTION_STATUS_CHANGED") {
+      applyProtectionState(Boolean(message.protectionEnabled));
+      return;
+    }
+
+    if (message?.type === "SPOILERSHIELD_AUTH_REQUIRED") {
+      enforceAuthenticationRequiredProtection();
+      return;
+    }
+
+    if (
+      message?.type === "SPOILERSHIELD_SETTINGS_UPDATED" &&
+      Array.isArray(message.protectedShows)
+    ) {
+      const wasAuthenticationRequired = authenticationRequired;
+      authenticationRequired = false;
+      applyProtectedShowsUpdate(message.protectedShows);
+      if (wasAuthenticationRequired && protectionEnabled) {
+        reevaluateProtectedItemsForSettings();
+        rescanUnprotectedElements();
+      }
+    }
+  });
+
   async function init() {
     try {
       const statusResponse = await chrome.runtime.sendMessage({

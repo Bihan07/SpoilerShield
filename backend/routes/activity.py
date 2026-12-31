@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
@@ -6,14 +7,12 @@ from auth import get_current_user
 from schemas import ActivityOrigin, ActivityResponse, ActivityStatsResponse
 from services import storage
 
-router = APIRouter(
-    tags=["Activity"],
-    dependencies=[Depends(get_current_user)],
-)
+router = APIRouter(tags=["Activity"])
 
 
 @router.get("/activity", response_model=ActivityResponse)
 def get_activity(
+    user_id: Annotated[UUID, Depends(get_current_user)],
     limit: int = Query(default=20, ge=1, le=50, description="Max recent items to return"),
     origin: Annotated[ActivityOrigin | None, Query()] = None,
     cursor: Annotated[int | None, Query(ge=1)] = None,
@@ -23,6 +22,7 @@ def get_activity(
         limit=limit,
         origin=origin,
         cursor=cursor,
+        user_id=user_id,
     )
     return ActivityResponse(
         activity=entries,
@@ -33,6 +33,8 @@ def get_activity(
 
 
 @router.get("/stats", response_model=ActivityStatsResponse)
-def get_activity_stats() -> ActivityStatsResponse:
+def get_activity_stats(
+    user_id: Annotated[UUID, Depends(get_current_user)],
+) -> ActivityStatsResponse:
     """Return persistent lifetime counts for uniquely identified Reddit items."""
-    return storage.get_activity_stats()
+    return storage.get_activity_stats(user_id=user_id)

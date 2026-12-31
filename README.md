@@ -46,7 +46,7 @@ flowchart TB
 
     subgraph SERVICES[" "]
         direction LR
-        DB[("SQLite Database<br/>Activity · Statistics")]
+        DB[("SQLite local dev · PostgreSQL deployed<br/>Activity · Statistics")]
         AI["Google Gemini API<br/>AI Classification"]
     end
 
@@ -77,7 +77,7 @@ Both clients share one backend, so dashboard settings determine what the extensi
 |---|---|
 | Frontend | React, Vite, JavaScript, Tailwind CSS |
 | Backend | Python, FastAPI, Pydantic |
-| Database | SQLite |
+| Database | SQLite for local development; PostgreSQL for deployed judge accounts |
 | AI | Google Gemini API |
 | Browser Extension | Chrome Extension APIs, JavaScript, HTML, CSS |
 | Version Control | Git, GitHub |
@@ -146,6 +146,13 @@ pip install -r requirements.txt
 
 Configure the environment variables using the provided `.env.example` file. Add your Gemini API key to the backend `.env` file.
 
+Local development continues to use `backend/state/settings.json` and
+`backend/state/activity.sqlite3`. For deployed accounts, configure the backend
+environment with `APP_ENV=production`, `STORAGE_BACKEND=postgres`, and a
+backend-only `DATABASE_URL`. The PostgreSQL schema is initialized idempotently
+at startup. New users start with empty settings and activity; local SQLite and
+JSON data are not imported.
+
 Start the backend:
 
 ```bash
@@ -172,6 +179,10 @@ VITE_USE_MOCK_API=false
 VITE_API_BASE_URL=http://localhost:8000
 ```
 
+Production builds always use the authenticated API rather than mock data. Set
+`VITE_API_BASE_URL` to the deployed FastAPI URL in the production build
+environment.
+
 Start the dashboard:
 
 ```bash
@@ -188,7 +199,14 @@ Open the local URL displayed in the terminal.
 4. Click **Load unpacked**.
 5. Select the `apps/extension` folder inside the SpoilerShield project.
 6. Ensure the backend is running.
-7. Open Reddit and test the spoiler protection.
+7. In the dashboard's **Connect Chrome extension** section, generate a pairing
+   code and enter it in the extension popup.
+8. Open Reddit and test the spoiler protection.
+
+For deployment, set `API_BASE_URL` in `apps/extension/background.js` to the
+deployed FastAPI URL and add that API origin to `host_permissions` in
+`apps/extension/manifest.json`. Keep the permission limited to the exact API
+origin, then reload and redistribute the extension.
 
 ## API Endpoints
 
@@ -202,11 +220,16 @@ The FastAPI backend provides endpoints for communication between the dashboard, 
 | POST | `/analyze/batch` | Analyse multiple content items |
 | GET | `/activity` | Retrieve activity history |
 | GET | `/stats` | Retrieve dashboard statistics |
+| POST | `/extension/pairing-codes` | Generate an authenticated, temporary extension pairing code |
+| POST | `/extension/pair` | Exchange a one-time pairing code for an extension credential |
+| GET | `/extension/devices` | List the authenticated user's paired extensions |
+| DELETE | `/extension/devices/{device_id}` | Revoke one of the authenticated user's extensions |
 
 ## Important Notes
 
 - A valid Google Gemini API key is required for AI-powered classification.
 - Keep API keys and other secrets in local environment files. Never commit them to GitHub.
+- Extension pairing codes expire after five minutes and are single-use. Generate a separate code for each extension installation.
 - If AI analysis cannot confidently establish that content is safe, SpoilerShield uses a fail-closed approach and keeps the content protected.
 - The current browser extension focuses on Reddit posts and comments.
 

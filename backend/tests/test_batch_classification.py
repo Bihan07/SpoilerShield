@@ -1,6 +1,7 @@
 import json
 import logging
 from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 from pydantic import ValidationError
@@ -18,6 +19,7 @@ from services import gemini_classifier
 from services.classifier import classify_batch
 
 SHOW = ProtectedShow(show="Stranger Things", season=3, episode=5)
+TEST_USER_ID = UUID("00000000-0000-4000-8000-000000000001")
 
 
 def _item(item_id, text, **kwargs):
@@ -467,7 +469,7 @@ def test_batch_endpoint_records_each_non_retryable_result(monkeypatch):
     monkeypatch.setattr(
         analyze_route.storage,
         "get_settings",
-        lambda: SettingsPayload(protectedShows=[SHOW]),
+        lambda user_id: SettingsPayload(protectedShows=[SHOW]),
     )
     monkeypatch.setattr(analyze_route.storage, "record_activity", lambda **entry: recorded.append(entry))
     def fake_classify_batch(batch_items, protected_shows):
@@ -479,7 +481,10 @@ def test_batch_endpoint_records_each_non_retryable_result(monkeypatch):
         analyze_route.classifier, "classify_batch", fake_classify_batch
     )
 
-    response = analyze_route.analyze_batch(BatchAnalyzeRequest(items=items))
+    response = analyze_route.analyze_batch(
+        BatchAnalyzeRequest(items=items),
+        user_id=TEST_USER_ID,
+    )
 
     assert [entry.id for entry in response.results] == ["safe", "retry", "major"]
     assert [entry.classification for entry in response.results] == [
@@ -497,7 +502,7 @@ def test_single_analyze_endpoint_remains_compatible(monkeypatch):
     monkeypatch.setattr(
         analyze_route.storage,
         "get_settings",
-        lambda: SettingsPayload(protectedShows=[SHOW]),
+        lambda user_id: SettingsPayload(protectedShows=[SHOW]),
     )
     recorded = []
     monkeypatch.setattr(
@@ -510,7 +515,8 @@ def test_single_analyze_endpoint_remains_compatible(monkeypatch):
         AnalyzeRequest(
             text="Stranger Things Season 4 reveals a death.",
             show="Stranger Things",
-        )
+        ),
+        user_id=TEST_USER_ID,
     )
 
     assert result.classification == "MAJOR_SPOILER"

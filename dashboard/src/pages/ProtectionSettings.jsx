@@ -46,9 +46,9 @@ const SENSITIVITY_OPTIONS = [
   },
 ]
 
-function ProtectionSettings({ onPreferencesSync }) {
-  const [savedPrefs, setSavedPrefs] = useState(() => getLocalPreferences())
-  const [draft, setDraft] = useState(() => getLocalPreferences())
+function ProtectionSettings({ userId, onPreferencesSync }) {
+  const [savedPrefs, setSavedPrefs] = useState(() => getLocalPreferences(userId))
+  const [draft, setDraft] = useState(() => getLocalPreferences(userId))
   const [feedback, setFeedback] = useState('')
   const { showToast } = useToast()
 
@@ -69,6 +69,12 @@ function ProtectionSettings({ onPreferencesSync }) {
     window.addEventListener('beforeunload', handleBeforeUnload)
     return () => window.removeEventListener('beforeunload', handleBeforeUnload)
   }, [hasUnsavedChanges])
+
+  useEffect(() => {
+    const userPreferences = getLocalPreferences(userId)
+    setSavedPrefs(userPreferences)
+    setDraft(userPreferences)
+  }, [userId])
 
   useEffect(() => {
     if (!feedback) return
@@ -92,9 +98,9 @@ function ProtectionSettings({ onPreferencesSync }) {
   }
 
   const handleSave = () => {
-    if (!hasUnsavedChanges) return
+    if (!hasUnsavedChanges || !userId) return
 
-    const saved = saveLocalPreferences(draft)
+    const saved = saveLocalPreferences(draft, userId)
     setSavedPrefs(saved)
     setDraft({ ...saved })
     onPreferencesSync?.(saved)

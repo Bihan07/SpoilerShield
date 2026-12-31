@@ -31,8 +31,9 @@ const API_BASE_URL = (
 
 const REQUEST_TIMEOUT_MS = 12000
 
-// Defaults to mock mode unless VITE_USE_MOCK_API is explicitly set to "false".
-export const isMockMode = import.meta.env.VITE_USE_MOCK_API !== 'false'
+// Keep sample mode for development, but always use the authenticated API in production.
+export const isMockMode =
+  !import.meta.env.PROD && import.meta.env.VITE_USE_MOCK_API !== 'false'
 
 // In-memory mock copy for `protectedShows` so changes persist across navigation in mock mode.
 let mockProtectedShowsStore = MOCK_PROTECTED_SHOWS.protectedShows.map((item) => ({
@@ -165,7 +166,7 @@ function extractFastApiErrorDetail(payload) {
   return ''
 }
 
-async function apiRequest(path, options = {}) {
+async function apiRequest(path, options = {}, expectedUserId) {
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
 
@@ -175,8 +176,13 @@ async function apiRequest(path, options = {}) {
       headers.set('Content-Type', 'application/json')
     }
     if (path !== '/health') {
+      if (typeof expectedUserId !== 'string' || !expectedUserId) {
+        throw new Error(
+          'An authenticated user is required for this request. Please retry after your session loads.',
+        )
+      }
       const { getSupabaseAccessToken } = await import('./supabase')
-      const accessToken = await getSupabaseAccessToken()
+      const accessToken = await getSupabaseAccessToken(expectedUserId)
       headers.set('Authorization', `Bearer ${accessToken}`)
     }
 
@@ -264,11 +270,68 @@ export async function getHealth() {
   }
 }
 
+export async function generateExtensionPairingCode(userId) {
+  if (isMockMode) {
+    throw new Error('Extension pairing is unavailable in sample mode.')
+  }
+
+  const data = await apiRequest(
+    '/extension/pairing-codes',
+    { method: 'POST' },
+    userId,
+  )
+  if (
+    !data ||
+    typeof data.pairingCode !== 'string' ||
+    typeof data.expiresAt !== 'string' ||
+    Number.isNaN(Date.parse(data.expiresAt))
+  ) {
+    throw new Error('Unexpected response format from extension pairing.')
+  }
+  return data
+}
+
+export async function getExtensionDevices(userId) {
+  if (isMockMode) {
+    throw new Error('Extension pairing is unavailable in sample mode.')
+  }
+
+  const data = await apiRequest('/extension/devices', {}, userId)
+  if (
+    !Array.isArray(data) ||
+    data.some(
+      (device) =>
+        !device ||
+        typeof device.deviceId !== 'string' ||
+        typeof device.createdAt !== 'string',
+    )
+  ) {
+    throw new Error('Unexpected response format from paired extensions.')
+  }
+  return data
+}
+
+export async function revokeExtensionDevice(deviceId, userId) {
+  if (isMockMode) {
+    throw new Error('Extension pairing is unavailable in sample mode.')
+  }
+
+  const data = await apiRequest(
+    `/extension/devices/${encodeURIComponent(deviceId)}`,
+    { method: 'DELETE' },
+    userId,
+  )
+  if (data?.revoked !== true) {
+    throw new Error('The extension could not be revoked.')
+  }
+  return data
+}
+
 /**
  * GET /settings
  * Retrieves strictly `{ protectedShows: [{ show, season, episode }] }`.
  */
-export async function getSettings() {
+export async function getSettings(userId) {
   if (isMockMode) {
     await delay(180)
     return {
@@ -276,7 +339,7 @@ export async function getSettings() {
     }
   }
 
-  const data = await apiRequest('/settings')
+  const data = await apiRequest('/settings', {}, userId)
   return {
     protectedShows: normalizeProtectedShows(data),
   }
@@ -286,7 +349,7 @@ export async function getSettings() {
  * POST /settings
  * Full-replacement update sending ONLY `{ protectedShows: [...] }`.
  */
-export async function saveSettings(nextSettings) {
+export async function saveSettings(nextSettings, userId) {
   const sanitizedPayload = {
     protectedShows: normalizeProtectedShows(nextSettings),
   }
@@ -304,7 +367,7 @@ export async function saveSettings(nextSettings) {
   const data = await apiRequest('/settings', {
     method: 'POST',
     body: JSON.stringify(sanitizedPayload),
-  })
+  }, userId)
 
   return {
     protectedShows: Array.isArray(data?.protectedShows)
@@ -317,7 +380,7 @@ export async function saveSettings(nextSettings) {
  * GET /activity
  * Returns normalized activity plus cursor metadata when the backend supports it.
  */
-export async function getActivity({ origin, limit = 20, cursor } = {}) {
+export async function getActivity({ origin, limit = 20, cursor, userId } = {}) {
   if (isMockMode) {
     await delay(200)
     const normalized = MOCK_ACTIVITY.map(normalizeActivityItem).filter(Boolean)
@@ -337,7 +400,7 @@ export async function getActivity({ origin, limit = 20, cursor } = {}) {
     params.set('cursor', String(cursor))
   }
 
-  const data = await apiRequest(`/activity?${params.toString()}`)
+  const data = await apiRequest(`/activity?${params.toString()}`, {}, userId)
   if (!data || !Array.isArray(data.activity)) {
     throw new Error('Unexpected response format from /activity (expected { activity, total }).')
   }
@@ -366,13 +429,13 @@ export async function getActivity({ origin, limit = 20, cursor } = {}) {
  * Returns null in mock mode because sample activity cannot provide lifetime
  * unique-Reddit statistics.
  */
-export async function getStats() {
+export async function getStats(userId) {
   if (isMockMode) {
     await delay(200)
     return null
   }
 
-  const data = await apiRequest('/stats')
+  const data = await apiRequest('/stats', {}, userId)
   const hasValidStats =
     data &&
     typeof data === 'object' &&
@@ -409,7 +472,7 @@ export async function getStats() {
  * POST /analyze
  * Sends `{ text, show, contentType, subreddit }` and returns normalized output.
  */
-export async function analyzeText(payload) {
+export async function analyzeText(payload, userId) {
   const requestBody = {
     text: String(payload?.text ?? ''),
     show: String(payload?.show ?? ''),
@@ -433,7 +496,7 @@ export async function analyzeText(payload) {
   const data = await apiRequest('/analyze', {
     method: 'POST',
     body: JSON.stringify(requestBody),
-  })
+  }, userId)
 
   if (!data || typeof data.classification !== 'string') {
     throw new Error('Unexpected response format from /analyze.')

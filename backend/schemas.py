@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from typing import Literal, Optional
+from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -147,3 +148,24 @@ class ActivityStatsResponse(BaseModel):
         default_factory=list,
         description="Unique Reddit items grouped by UTC weekday of first_seen_at.",
     )
+
+
+class PairingCodeResponse(BaseModel):
+    pairingCode: str
+    expiresAt: datetime
+
+
+class PairExtensionRequest(BaseModel):
+    pairingCode: str = Field(..., min_length=1, max_length=64)
+
+
+class PairExtensionResponse(BaseModel):
+    deviceId: UUID
+    credential: str
+
+
+class ExtensionDeviceResponse(BaseModel):
+    deviceId: UUID
+    createdAt: datetime
+    lastUsedAt: datetime | None = None
+    revokedAt: datetime | None = None

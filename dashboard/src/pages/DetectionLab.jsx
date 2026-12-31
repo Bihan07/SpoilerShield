@@ -58,7 +58,7 @@ function formatSourceLabel(source) {
   return source
 }
 
-function DetectionLab({ onShowsSync }) {
+function DetectionLab({ onShowsSync, userId }) {
   const [protectedShows, setProtectedShows] = useState([])
   const [isLoadingShows, setIsLoadingShows] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -83,7 +83,7 @@ function DetectionLab({ onShowsSync }) {
       try {
         setIsLoadingShows(true)
         setLoadError('')
-        const data = await getSettings()
+        const data = await getSettings(userId)
         if (!isMounted) return
         const shows = Array.isArray(data?.protectedShows)
           ? data.protectedShows
@@ -107,14 +107,14 @@ function DetectionLab({ onShowsSync }) {
     return () => {
       isMounted = false
     }
-  }, [onShowsSync])
+  }, [onShowsSync, userId])
 
   useEffect(() => {
     let isMounted = true
 
     async function loadDetectionLabStats() {
       try {
-        const stats = await getStats()
+        const stats = await getStats(userId)
         if (!isMounted) return
         setDetectionLabSubmissions(
           Number.isInteger(stats?.detectionLabSubmissions) &&
@@ -136,7 +136,7 @@ function DetectionLab({ onShowsSync }) {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [userId])
 
   const selectedShow =
     protectedShows.find((item) => item.show === selectedShowName) ?? null
@@ -166,12 +166,15 @@ function DetectionLab({ onShowsSync }) {
     setIsAnalyzing(true)
 
     try {
-      const response = await analyzeText({
-        text: trimmedText,
-        show: selectedShow.show,
-        contentType,
-        subreddit: subreddit.trim(),
-      })
+      const response = await analyzeText(
+        {
+          text: trimmedText,
+          show: selectedShow.show,
+          contentType,
+          subreddit: subreddit.trim(),
+        },
+        userId,
+      )
       setResult({
         ...response,
         analyzedShow: selectedShow.show,

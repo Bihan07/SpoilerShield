@@ -10,6 +10,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWK, PyJWKClient, PyJWKSet
 from jwt.exceptions import PyJWKClientConnectionError, PyJWTError
 
+from services.pairing_errors import PairingStorageUnavailableError
+
 JWT_ALGORITHM = "ES256"
 JWT_AUDIENCE = "authenticated"
 JWKS_CACHE_SECONDS = 300
@@ -113,17 +115,17 @@ def _auth_service_unavailable() -> HTTPException:
     )
 
 
-def get_current_user(
-    credentials: Annotated[
-        HTTPAuthorizationCredentials | None,
-        Depends(_bearer_scheme),
-    ],
-) -> UUID:
+def _get_bearer_token(
+    credentials: HTTPAuthorizationCredentials | None,
+) -> str:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise _unauthorized()
+    return credentials.credentials
 
+
+def _verify_supabase_access_token(token: str) -> UUID:
     try:
-        token_header = jwt.get_unverified_header(credentials.credentials)
+        token_header = jwt.get_unverified_header(token)
         if token_header.get("alg") != JWT_ALGORITHM:
             raise _unauthorized()
 
@@ -133,10 +135,10 @@ def get_current_user(
 
         issuer, jwks_url = _get_supabase_auth_urls()
         signing_key = _get_jwks_client(jwks_url).get_signing_key_from_jwt(
-            credentials.credentials
+            token
         )
         claims = jwt.decode(
-            credentials.credentials,
+            token,
             signing_key.key,
             algorithms=[JWT_ALGORITHM],
             audience=JWT_AUDIENCE,
@@ -155,3 +157,35 @@ def get_current_user(
         raise _auth_service_unavailable() from None
     except (PyJWTError, TypeError, ValueError):
         raise _unauthorized() from None
+
+
+def get_current_user(
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Depends(_bearer_scheme),
+    ],
+) -> UUID:
+    token = _get_bearer_token(credentials)
+    if token.startswith("ssx_"):
+        from services import pairing
+
+        try:
+            user_id = pairing.authenticate_extension_credential(token)
+        except PairingStorageUnavailableError:
+            raise _auth_service_unavailable() from None
+        if user_id is None:
+            raise _unauthorized()
+        return user_id
+    return _verify_supabase_access_token(token)
+
+
+def get_current_dashboard_user(
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Depends(_bearer_scheme),
+    ],
+) -> UUID:
+    token = _get_bearer_token(credentials)
+    if token.startswith("ssx_"):
+        raise _unauthorized()
+    return _verify_supabase_access_token(token)

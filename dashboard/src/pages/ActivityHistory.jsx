@@ -59,7 +59,7 @@ function getOriginLabel(origin) {
   return origin || 'Origin unavailable'
 }
 
-function ActivityHistory() {
+function ActivityHistory({ userId }) {
   const [activity, setActivity] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -88,7 +88,7 @@ function ActivityHistory() {
       setIsLoadingMore(false)
       loadMoreInFlightRef.current = false
       setLoadMoreError('')
-      const data = await getActivity()
+      const data = await getActivity({ userId })
       if (isCancelled() || requestId !== requestGenerationRef.current) return
       const items = Array.isArray(data?.activity) ? data.activity : []
       setActivity(items)
@@ -103,13 +103,13 @@ function ActivityHistory() {
         setIsLoading(false)
       }
     }
-  }, [])
+  }, [userId])
 
   const loadStats = useCallback(async (isCancelled = () => false) => {
     try {
       setIsLoadingStats(true)
       setStatsError('')
-      const data = await getStats()
+      const data = await getStats(userId)
       if (isCancelled()) return
       setStats(data)
     } catch (err) {
@@ -121,7 +121,7 @@ function ActivityHistory() {
         setIsLoadingStats(false)
       }
     }
-  }, [])
+  }, [userId])
 
   useEffect(() => {
     let cancelled = false
@@ -154,7 +154,7 @@ function ActivityHistory() {
     try {
       setIsLoadingMore(true)
       setLoadMoreError('')
-      const data = await getActivity({ cursor: nextCursor })
+      const data = await getActivity({ cursor: nextCursor, userId })
       if (requestId !== requestGenerationRef.current) return
 
       const items = Array.isArray(data?.activity) ? data.activity : []
@@ -179,7 +179,7 @@ function ActivityHistory() {
         setIsLoadingMore(false)
       }
     }
-  }, [hasMore, nextCursor])
+  }, [hasMore, nextCursor, userId])
 
   const { filterCounts } = useMemo(() => {
     const counts = {

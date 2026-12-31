@@ -25,21 +25,43 @@ function App() {
   } = useAuth()
   const userId = user?.id
   const [activeSection, setActiveSection] = useState('overview')
-  const [preferences] = useState(() => getLocalPreferences())
-  const [showCount, setShowCount] = useState(null)
+  const [preferencesState, setPreferencesState] = useState(() => ({
+    userId: null,
+    value: getLocalPreferences(),
+  }))
+  const preferences =
+    preferencesState.userId === userId
+      ? preferencesState.value
+      : getLocalPreferences(userId)
+  const [showCountState, setShowCountState] = useState({
+    userId: null,
+    value: null,
+  })
+  const showCount =
+    showCountState.userId === userId ? showCountState.value : null
   const [backendStatus, setBackendStatus] = useState(
     isMockMode ? 'mock' : 'checking',
   )
 
   const syncShowsSummary = useCallback((showsOrSettings) => {
     if (Array.isArray(showsOrSettings)) {
-      setShowCount(showsOrSettings.length)
+      setShowCountState({ userId, value: showsOrSettings.length })
       return
     }
     if (Array.isArray(showsOrSettings?.protectedShows)) {
-      setShowCount(showsOrSettings.protectedShows.length)
+      setShowCountState({
+        userId,
+        value: showsOrSettings.protectedShows.length,
+      })
     }
-  }, [])
+  }, [userId])
+
+  useEffect(() => {
+    setPreferencesState({
+      userId,
+      value: getLocalPreferences(userId),
+    })
+  }, [userId])
 
   const checkBackendHealth = useCallback(async () => {
     if (isMockMode) {
@@ -66,7 +88,7 @@ function App() {
       try {
         const [healthResult, settingsResult] = await Promise.allSettled([
           getHealth(),
-          getSettings(),
+          getSettings(userId),
         ])
 
         if (!isMounted) return
@@ -124,8 +146,11 @@ function App() {
     </section>
   ) : (
     <ActivePage
+      key={userId}
       onNavigate={setActiveSection}
       onShowsSync={syncShowsSummary}
+      userId={userId}
+      preferences={preferences}
       backendStatus={backendStatus}
       onRetryHealth={checkBackendHealth}
     />
@@ -140,7 +165,7 @@ function App() {
   }
 
   return (
-    <ToastProvider>
+    <ToastProvider key={userId ?? 'unauthenticated'}>
       <Layout
         activeSection={activeSection}
         onSelectSection={setActiveSection}

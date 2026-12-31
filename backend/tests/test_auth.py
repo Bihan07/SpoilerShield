@@ -461,13 +461,20 @@ def test_protected_route_accepts_a_valid_supabase_token(
     api_client, signing_keys, configure_jwks, monkeypatch
 ):
     private_key, _ = signing_keys
+    expected_user = uuid4()
+    observed_users = []
     configure_jwks([_jwk_set(private_key, "test-key")])
+
+    def get_settings(user_id):
+        observed_users.append(user_id)
+        return SettingsPayload(protectedShows=[])
+
     monkeypatch.setattr(
         settings_route.storage,
         "get_settings",
-        lambda: SettingsPayload(protectedShows=[]),
+        get_settings,
     )
-    token = _token(private_key)
+    token = _token(private_key, subject=expected_user)
 
     response = api_client.get(
         "/settings",
@@ -476,3 +483,36 @@ def test_protected_route_accepts_a_valid_supabase_token(
 
     assert response.status_code == 200
     assert response.json() == {"protectedShows": []}
+    assert observed_users == [expected_user]
+
+
+def test_settings_body_cannot_spoof_the_authenticated_user(
+    api_client, signing_keys, configure_jwks, monkeypatch
+):
+    private_key, _ = signing_keys
+    authenticated_user = uuid4()
+    spoofed_user = uuid4()
+    observed_users = []
+    configure_jwks([_jwk_set(private_key, "test-key")])
+
+    def save_settings(payload, *, user_id):
+        observed_users.append(user_id)
+        return payload
+
+    monkeypatch.setattr(
+        settings_route.storage,
+        "save_settings",
+        save_settings,
+    )
+    response = api_client.post(
+        "/settings",
+        headers={
+            "Authorization": (
+                f"Bearer {_token(private_key, subject=authenticated_user)}"
+            )
+        },
+        json={"user_id": str(spoofed_user), "protectedShows": []},
+    )
+
+    assert response.status_code == 200
+    assert observed_users == [authenticated_user]

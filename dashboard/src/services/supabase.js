@@ -21,15 +21,21 @@ export function getSupabaseClient() {
   return supabaseClient
 }
 
-export async function getSupabaseAccessToken() {
+export async function getSupabaseAccessToken(expectedUserId) {
   const { data, error } = await getSupabaseClient().auth.getSession()
   if (error) {
     throw new Error(`Could not retrieve the Supabase session: ${error.message}`)
   }
 
-  const accessToken = data.session?.access_token
+  const session = data.session
+  const accessToken = session?.access_token
   if (!accessToken) {
     throw new Error('No authenticated Supabase session is available.')
+  }
+  if (!expectedUserId || session.user?.id !== expectedUserId) {
+    throw new Error(
+      'The authenticated user changed before the request could be sent. Please retry.',
+    )
   }
 
   return accessToken
