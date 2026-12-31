@@ -1,7 +1,7 @@
 const DEFAULT_ENABLED = true;
-const API_BASE_URL = "http://127.0.0.1:8000";
+const API_BASE_URL = "https://spoilershield-backend.onrender.com";
 const FETCH_TIMEOUT_MS = 20000;
-const HEALTH_TIMEOUT_MS = 3000;
+const HEALTH_TIMEOUT_MS = 60000;
 const SETTINGS_CACHE_TTL_MS = 30000;
 const MAX_TEXT_LENGTH = 4000;
 const ALLOWED_CLASSIFICATIONS = new Set([
@@ -775,7 +775,7 @@ async function getProtectedShows(forceRefresh = false) {
       authRequired: pairingRequired,
       error: pairingRequired
         ? PAIRING_REQUIRED_MESSAGE
-        : "Backend is unreachable on http://127.0.0.1:8000"
+        : "Backend is unreachable on https://spoilershield-backend.onrender.com"
     };
   }
 }
