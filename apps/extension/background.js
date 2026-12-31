@@ -20,6 +20,19 @@ const MAX_ANALYSIS_BATCH_SIZE = 5;
 const BATCH_COLLECTION_WINDOW_MS = 500;
 const MAX_RETRYABLE_RETRIES = 3;
 const RETRY_BACKOFF_MS = [2000, 5000, 10000];
+const PAIRING_REQUIRED_MESSAGE =
+  "Pair this extension with your SpoilerShield dashboard to sync settings and enable analysis.";
+const ANALYSIS_PAIRING_REQUIRED_MESSAGE =
+  "Pair this extension with your SpoilerShield dashboard to enable analysis. Kept blurred for manual review.";
+let settingsAuthRequired = false;
+let settingsAuthFailureVersion = 0;
+let protectedShowsStorageQueue = Promise.resolve();
+
+function queueProtectedShowsStorageUpdate(update) {
+  const updatePromise = protectedShowsStorageQueue.then(update, update);
+  protectedShowsStorageQueue = updatePromise.catch(() => {});
+  return updatePromise;
+}
 
 async function updateBadge(enabled) {
   try {
@@ -162,6 +175,42 @@ function noteProtectedShows(shows, initial = false) {
   dedupeResults.clear();
   dedupeInFlight.clear();
   console.log("[SpoilerShield] Viewing progress changed. Cleared analysis dedupe cache.");
+}
+
+async function clearProtectedShowsAfterUnauthorized() {
+  settingsAuthFailureVersion += 1;
+  settingsAuthRequired = true;
+  try {
+    await queueProtectedShowsStorageUpdate(async () => {
+      try {
+        await chrome.storage.local.remove([
+          "cachedProtectedShows",
+          "cachedSettingsAt"
+        ]);
+      } catch (error) {
+        console.error(
+          "[SpoilerShield] Could not remove cached settings after an unauthorized response:",
+          error
+        );
+      }
+
+      try {
+        await chrome.storage.local.set({ protectedShowsAuthRequired: true });
+      } catch (error) {
+        console.error(
+          "[SpoilerShield] Could not persist the pairing-required state:",
+          error
+        );
+      }
+    });
+  } catch (error) {
+    console.error(
+      "[SpoilerShield] Could not update settings after an unauthorized response:",
+      error
+    );
+  }
+
+  noteProtectedShows([]);
 }
 
 function analysisDedupeKey(body, uniqueRequestId = "") {
@@ -423,17 +472,36 @@ function scheduleAnalysis(payload, rawPriority = 2) {
 }
 
 async function getProtectedShows(forceRefresh = false) {
+  const requestAuthFailureVersion = settingsAuthFailureVersion;
   const stored = await chrome.storage.local.get([
     "cachedProtectedShows",
-    "cachedSettingsAt"
+    "cachedSettingsAt",
+    "protectedShowsAuthRequired"
   ]);
-  const cachedShows = Array.isArray(stored.cachedProtectedShows)
+  const authRequired =
+    settingsAuthRequired || stored.protectedShowsAuthRequired === true;
+  settingsAuthRequired = authRequired;
+  const cachedShows = !authRequired && Array.isArray(stored.cachedProtectedShows)
     ? stored.cachedProtectedShows
     : [];
-  const cachedAt = typeof stored.cachedSettingsAt === "number" ? stored.cachedSettingsAt : 0;
+  const cachedAt =
+    !authRequired && typeof stored.cachedSettingsAt === "number"
+      ? stored.cachedSettingsAt
+      : 0;
   const cacheIsFresh = Date.now() - cachedAt < SETTINGS_CACHE_TTL_MS;
 
-  if (!forceRefresh && cacheIsFresh && cachedAt > 0) {
+  if (authRequired && !forceRefresh) {
+    return {
+      ok: false,
+      authRequired: true,
+      protectedShows: [],
+      backendOnline: false,
+      fromCache: false,
+      error: PAIRING_REQUIRED_MESSAGE
+    };
+  }
+
+  if (!forceRefresh && !authRequired && cacheIsFresh && cachedAt > 0) {
     return {
       ok: true,
       protectedShows: cachedShows,
@@ -449,6 +517,18 @@ async function getProtectedShows(forceRefresh = false) {
       HEALTH_TIMEOUT_MS
     );
 
+    if (response.status === 401) {
+      await clearProtectedShowsAfterUnauthorized();
+      return {
+        ok: false,
+        authRequired: true,
+        protectedShows: [],
+        backendOnline: false,
+        fromCache: false,
+        error: PAIRING_REQUIRED_MESSAGE
+      };
+    }
+
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
     }
@@ -459,10 +539,46 @@ async function getProtectedShows(forceRefresh = false) {
       throw new Error("Invalid settings payload");
     }
 
-    await chrome.storage.local.set({
-      cachedProtectedShows: protectedShows,
-      cachedSettingsAt: Date.now()
+    if (requestAuthFailureVersion !== settingsAuthFailureVersion) {
+      return {
+        ok: false,
+        authRequired: true,
+        protectedShows: [],
+        backendOnline: false,
+        fromCache: false,
+        error: PAIRING_REQUIRED_MESSAGE
+      };
+    }
+
+    const settingsSaved = await queueProtectedShowsStorageUpdate(async () => {
+      if (requestAuthFailureVersion !== settingsAuthFailureVersion) {
+        return false;
+      }
+
+      await chrome.storage.local.set({
+        cachedProtectedShows: protectedShows,
+        cachedSettingsAt: Date.now(),
+        protectedShowsAuthRequired: false
+      });
+
+      if (requestAuthFailureVersion !== settingsAuthFailureVersion) {
+        return false;
+      }
+
+      settingsAuthRequired = false;
+      return true;
     });
+    if (!settingsSaved) {
+      return {
+        ok: false,
+        authRequired: true,
+        protectedShows: [],
+        backendOnline: false,
+        fromCache: false,
+        error: PAIRING_REQUIRED_MESSAGE
+      };
+    }
+
     noteProtectedShows(protectedShows);
 
     return {
@@ -473,12 +589,19 @@ async function getProtectedShows(forceRefresh = false) {
     };
   } catch (error) {
     console.warn("[SpoilerShield] Could not fetch /settings:", error?.message || error);
+    const authFailureOccurred =
+      requestAuthFailureVersion !== settingsAuthFailureVersion;
+    const pairingRequired = authRequired || authFailureOccurred;
+    const availableShows = pairingRequired ? [] : cachedShows;
     return {
-      ok: cachedShows.length > 0,
-      protectedShows: cachedShows,
+      ok: availableShows.length > 0,
+      protectedShows: availableShows,
       backendOnline: false,
-      fromCache: cachedShows.length > 0,
-      error: "Backend is unreachable on http://127.0.0.1:8000"
+      fromCache: availableShows.length > 0,
+      authRequired: pairingRequired,
+      error: pairingRequired
+        ? PAIRING_REQUIRED_MESSAGE
+        : "Backend is unreachable on http://127.0.0.1:8000"
     };
   }
 }
@@ -491,6 +614,15 @@ async function analyzeWithBackend(body) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body)
     });
+
+    if (response.status === 401) {
+      await clearProtectedShowsAfterUnauthorized();
+      return {
+        ok: false,
+        authRequired: true,
+        result: makeFailClosedResult(show, ANALYSIS_PAIRING_REQUIRED_MESSAGE)
+      };
+    }
 
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
@@ -638,6 +770,22 @@ async function analyzeBatchWithBackend(jobs) {
       })
     });
 
+    if (response.status === 401) {
+      await clearProtectedShowsAfterUnauthorized();
+      const outcomes = new Map();
+      for (const job of jobs) {
+        outcomes.set(job.id, {
+          ok: false,
+          authRequired: true,
+          result: makeFailClosedResult(
+            job.body.show,
+            ANALYSIS_PAIRING_REQUIRED_MESSAGE
+          )
+        });
+      }
+      return { fallbackToSingle: false, outcomes };
+    }
+
     if (!response.ok) {
       console.warn(
         "[SpoilerShield] /analyze/batch failed:",
@@ -683,10 +831,29 @@ async function checkBackendStatus(forceRefresh = false) {
       HEALTH_TIMEOUT_MS
     );
     if (!healthRes.ok) {
-      return { ok: false, backendOnline: false, protectedShows: [] };
+      const stored = await chrome.storage.local.get("protectedShowsAuthRequired");
+      const authRequired =
+        settingsAuthRequired || stored.protectedShowsAuthRequired === true;
+      settingsAuthRequired = authRequired;
+      return {
+        ok: false,
+        backendOnline: false,
+        authRequired,
+        error: authRequired ? PAIRING_REQUIRED_MESSAGE : undefined,
+        protectedShows: []
+      };
     }
 
     const settingsResult = await getProtectedShows(forceRefresh);
+    if (settingsResult.authRequired) {
+      return {
+        ok: false,
+        backendOnline: true,
+        authRequired: true,
+        error: settingsResult.error,
+        protectedShows: settingsResult.protectedShows || []
+      };
+    }
     return {
       ok: true,
       backendOnline: settingsResult.backendOnline,
@@ -694,11 +861,19 @@ async function checkBackendStatus(forceRefresh = false) {
     };
   } catch (error) {
     console.warn("[SpoilerShield] Health check failed:", error?.message || error);
-    const stored = await chrome.storage.local.get("cachedProtectedShows");
+    const stored = await chrome.storage.local.get([
+      "cachedProtectedShows",
+      "protectedShowsAuthRequired"
+    ]);
+    const authRequired =
+      settingsAuthRequired || stored.protectedShowsAuthRequired === true;
+    settingsAuthRequired = authRequired;
     return {
       ok: false,
       backendOnline: false,
-      protectedShows: Array.isArray(stored.cachedProtectedShows)
+      authRequired,
+      error: authRequired ? PAIRING_REQUIRED_MESSAGE : undefined,
+      protectedShows: !authRequired && Array.isArray(stored.cachedProtectedShows)
         ? stored.cachedProtectedShows
         : []
     };

@@ -1,11 +1,15 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
+from auth import get_current_user
 from schemas import ActivityOrigin, ActivityResponse, ActivityStatsResponse
 from services import storage
 
-router = APIRouter(tags=["Activity"])
+router = APIRouter(
+    tags=["Activity"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.get("/activity", response_model=ActivityResponse)

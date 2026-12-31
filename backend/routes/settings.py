@@ -1,9 +1,13 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from auth import get_current_user
 from schemas import SettingsPayload
 from services import storage
 
-router = APIRouter(tags=["Settings"])
+router = APIRouter(
+    tags=["Settings"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.get("/settings", response_model=SettingsPayload)

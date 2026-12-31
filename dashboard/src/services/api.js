@@ -170,12 +170,19 @@ async function apiRequest(path, options = {}) {
   const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
 
   try {
+    const headers = new Headers(options.headers)
+    if (!headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json')
+    }
+    if (path !== '/health') {
+      const { getSupabaseAccessToken } = await import('./supabase')
+      const accessToken = await getSupabaseAccessToken()
+      headers.set('Authorization', `Bearer ${accessToken}`)
+    }
+
     const response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...options.headers,
-      },
+      headers,
       signal: controller.signal,
     })
 

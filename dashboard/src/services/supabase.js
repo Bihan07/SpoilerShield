@@ -1,13 +1,36 @@
 import { createClient } from '@supabase/supabase-js'
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
-const supabasePublishableKey =
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
+let supabaseClient = null
 
-if (!supabaseUrl || !supabasePublishableKey) {
-  throw new Error(
-    'Missing Supabase configuration. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in dashboard/.env.',
-  )
+export function getSupabaseClient() {
+  if (supabaseClient) {
+    return supabaseClient
+  }
+
+  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
+  const supabasePublishableKey =
+    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
+
+  if (!supabaseUrl || !supabasePublishableKey) {
+    throw new Error(
+      'Missing Supabase configuration. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in dashboard/.env.',
+    )
+  }
+
+  supabaseClient = createClient(supabaseUrl, supabasePublishableKey)
+  return supabaseClient
 }
 
-export const supabase = createClient(supabaseUrl, supabasePublishableKey)
+export async function getSupabaseAccessToken() {
+  const { data, error } = await getSupabaseClient().auth.getSession()
+  if (error) {
+    throw new Error(`Could not retrieve the Supabase session: ${error.message}`)
+  }
+
+  const accessToken = data.session?.access_token
+  if (!accessToken) {
+    throw new Error('No authenticated Supabase session is available.')
+  }
+
+  return accessToken
+}

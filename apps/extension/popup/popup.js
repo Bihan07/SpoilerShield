@@ -122,7 +122,7 @@ function createShowItem(show) {
   return article;
 }
 
-function renderProtectedShows(protectedShows, online) {
+function renderProtectedShows(protectedShows, online, authRequired = false) {
   const shows = Array.isArray(protectedShows)
     ? protectedShows.filter(
         (show) =>
@@ -140,9 +140,11 @@ function renderProtectedShows(protectedShows, online) {
   if (shows.length === 0) {
     const emptyMessage = document.createElement("p");
     emptyMessage.className = "shows-empty";
-    emptyMessage.textContent = online
-      ? "No protected shows are saved yet."
-      : "Protected shows are unavailable while the backend is offline.";
+    emptyMessage.textContent = authRequired
+      ? "Pair this extension with your dashboard to load protected shows."
+      : online
+        ? "No protected shows are saved yet."
+        : "Protected shows are unavailable while the backend is offline.";
     showsList.append(emptyMessage);
     return;
   }
@@ -150,14 +152,19 @@ function renderProtectedShows(protectedShows, online) {
   showsList.append(...shows.map(createShowItem));
 }
 
-function renderBackendStatus(online, protectedShows = []) {
+function renderBackendStatus(online, protectedShows = [], authRequired = false) {
   backendPill.classList.remove(
     "backend-online",
     "backend-offline",
     "backend-unknown",
   );
 
-  if (online) {
+  if (authRequired) {
+    backendPill.textContent = "Pairing required";
+    backendPill.classList.add("backend-offline");
+    backendMessage.textContent =
+      "Pair this extension with your dashboard to sync settings and enable analysis.";
+  } else if (online) {
     backendPill.textContent = "Online";
     backendPill.classList.add("backend-online");
     backendMessage.textContent = protectedShows.length
@@ -171,7 +178,7 @@ function renderBackendStatus(online, protectedShows = []) {
       : "Start FastAPI to load protected shows.";
   }
 
-  renderProtectedShows(protectedShows, online);
+  renderProtectedShows(protectedShows, online, authRequired);
 }
 
 async function loadStatus() {
@@ -200,10 +207,24 @@ async function loadBackendStatus(forceRefresh = false) {
       forceRefresh,
     });
 
-    const protectedShows = Array.isArray(response?.protectedShows)
-      ? response.protectedShows
-      : [];
-    renderBackendStatus(Boolean(response?.backendOnline), protectedShows);
+    const authRequired = response?.authRequired === true;
+    const protectedShows =
+      !authRequired && Array.isArray(response?.protectedShows)
+        ? response.protectedShows
+        : [];
+    if (authRequired) {
+      showError(
+        response.error ||
+          "Pair this extension with your dashboard to sync settings and enable analysis.",
+      );
+    } else {
+      clearError();
+    }
+    renderBackendStatus(
+      Boolean(response?.backendOnline),
+      protectedShows,
+      authRequired,
+    );
   } catch (error) {
     console.error("[SpoilerShield] Failed to check backend:", error);
     renderBackendStatus(false, []);

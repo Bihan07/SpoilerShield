@@ -1,5 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from auth import get_current_user
 from schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
@@ -9,7 +10,10 @@ from schemas import (
 )
 from services import classifier, storage
 
-router = APIRouter(tags=["Analyze"])
+router = APIRouter(
+    tags=["Analyze"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.post("/analyze", response_model=AnalyzeResponse)

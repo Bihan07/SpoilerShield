@@ -30,6 +30,7 @@
   let protectionEnabled = true;
   let protectedShows = [];
   let protectedShowsFingerprint = null;
+  let authenticationRequired = false;
   let settingsRefreshTimer = null;
   let settingsRefreshInFlight = false;
   let pendingRescanOnResume = false;
@@ -1290,6 +1291,34 @@
     return true;
   }
 
+  function enforceAuthenticationRequiredProtection() {
+    if (authenticationRequired) {
+      return;
+    }
+
+    authenticationRequired = true;
+    protectedShows = [];
+    protectedShowsFingerprint = null;
+
+    for (const [element, item] of protectedItems.entries()) {
+      if (!element.isConnected) {
+        protectedItems.delete(element);
+        continue;
+      }
+
+      item.analysisVersion += 1;
+      item.classification = "POTENTIAL_SPOILER";
+      item.reason =
+        "Pair this extension with your SpoilerShield dashboard. Kept blurred for manual review.";
+      item.source = "fallback";
+      item.userRevealed = false;
+      item.matchedKey = null;
+      item.matchedSeason = 0;
+      item.matchedEpisode = 0;
+      renderProtectionItem(item);
+    }
+  }
+
   async function loadProtectedShows(forceRefresh = false) {
     if (settingsRefreshInFlight) {
       return;
@@ -1301,12 +1330,23 @@
         forceRefresh
       });
 
+      if (response?.authRequired) {
+        enforceAuthenticationRequiredProtection();
+        return;
+      }
+
       if (!response || !Array.isArray(response.protectedShows)) {
         return;
       }
 
       if (response.backendOnline === true) {
+        const wasAuthenticationRequired = authenticationRequired;
+        authenticationRequired = false;
         applyProtectedShowsUpdate(response.protectedShows);
+        if (wasAuthenticationRequired && protectionEnabled) {
+          reevaluateProtectedItemsForSettings();
+          rescanUnprotectedElements();
+        }
         if (protectedShows.length === 0) {
           console.warn(
             "[SpoilerShield] Connected, but no protected shows are configured."
@@ -1386,6 +1426,10 @@
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== "local") {
       return;
+    }
+
+    if (changes.protectedShowsAuthRequired?.newValue === true) {
+      enforceAuthenticationRequiredProtection();
     }
 
     if (changes.cachedProtectedShows) {
