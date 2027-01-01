@@ -22,6 +22,8 @@ Visit the [SpoilerShield Dashboard](https://spoiler-shield-silk.vercel.app/).
 - Enter the latest season and episode you have watched.
 - Your watchlist and viewing progress will be saved to your individual account.
 
+**Note:** The Render backend may sleep when inactive. Opening the dashboard automatically wakes it up, but the first load may take a little longer. If the backend shows as unavailable, please wait a minute and reload the dashboard.
+
 ### Step 2: Download the Chrome Extension
 
 1. Open the [SpoilerShield GitHub Repository](https://github.com/Bihan07/SpoilerShield).
@@ -60,8 +62,6 @@ Visit the [SpoilerShield Dashboard](https://spoiler-shield-silk.vercel.app/).
 6. MAJOR_SPOILER content remains hidden until you explicitly reveal it.
 
 You can also pause or resume spoiler protection using the extension popup.
-
-**Important deployment note:** The backend is hosted on Render's free tier and may become inactive after a period without requests. Opening the dashboard automatically sends a request to wake it up. The first load may therefore take a little longer. Please allow the backend time to start before testing the extension.
 
 ---
 
@@ -120,7 +120,7 @@ SpoilerShield follows a fail-closed approach: when the system cannot confidently
 
 ## 5. System Architecture
 
-```mermaid
+```mermaid id="s2485w"
 flowchart TD
     USER["User"]
 
@@ -196,27 +196,27 @@ The dashboard is deployed on Vercel, the FastAPI backend on Render, and PostgreS
 
 ### Step 1: Clone the Repository
 
-```bash
+```bash id="lf47op"
 git clone https://github.com/Bihan07/SpoilerShield.git
 cd SpoilerShield
 ```
 
 ### Step 2: Configure the Backend
 
-```bash
+```bash id="qrdiz6"
 cd backend
 python -m venv .venv
 ```
 
 Activate the virtual environment on Windows PowerShell:
 
-```powershell
+```powershell id="6suuas"
 .venv\Scripts\Activate.ps1
 ```
 
 Install dependencies:
 
-```bash
+```bash id="1l3tk6"
 pip install -r requirements.txt
 ```
 
@@ -224,7 +224,7 @@ Create a `.env` file inside the `backend` folder using `.env.example` as a templ
 
 Configure the required variables:
 
-```env
+```env id="5jkz78"
 CLASSIFIER_MODE=gemini
 GEMINI_API_KEY=your_gemini_api_key
 GEMINI_MODEL=gemini-2.5-flash
@@ -242,7 +242,7 @@ For local development, SQLite and JSON storage are used.
 
 For production PostgreSQL deployment, configure:
 
-```env
+```env id="9fghcu"
 APP_ENV=production
 STORAGE_BACKEND=postgres
 DATABASE_URL=your_postgresql_connection_string
@@ -252,7 +252,7 @@ Keep database credentials and API keys private. Never commit your `.env` file.
 
 Start the backend:
 
-```bash
+```bash id="1blrzz"
 python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
@@ -268,14 +268,14 @@ Health check:
 
 Open another terminal:
 
-```bash
+```bash id="me71zd"
 cd dashboard
 npm install
 ```
 
 Create a `.env` file inside the `dashboard` folder:
 
-```env
+```env id="6clput"
 VITE_API_BASE_URL=http://localhost:8000
 VITE_USE_MOCK_API=false
 
@@ -287,7 +287,7 @@ Use your own Supabase project URL and publishable key.
 
 Start the dashboard:
 
-```bash
+```bash id="8xkcl3"
 npm run dev
 ```
 
@@ -348,7 +348,7 @@ Authenticated endpoints require the appropriate user access token.
 
 ## 11. Project Structure
 
-```text
+```text id="mic3bh"
 SpoilerShield/
 |
 |-- apps/
