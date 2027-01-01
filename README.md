@@ -22,7 +22,7 @@ Visit the [SpoilerShield Dashboard](https://spoiler-shield-silk.vercel.app/).
 - Enter the latest season and episode you have watched.
 - Your watchlist and viewing progress will be saved to your individual account.
 
-**Note:** The Render backend may sleep when inactive. Opening the dashboard automatically wakes it up, but the first load may take a little longer. If the backend shows as unavailable, please wait a minute and reload the dashboard.
+**Note:** The Render backend may sleep when inactive. Opening the dashboard automatically wakes it up, but the first load may take a little longer. If the backend shows as unavailable, please wait a minute and reload the dashboard.Google Chrome is recommended for the best experience.
 
 ### Step 2: Download the Chrome Extension
 
